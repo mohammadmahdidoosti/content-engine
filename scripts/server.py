@@ -833,7 +833,7 @@ def project_loop() -> None:
     time.sleep(120)
     while True:
         try:
-            if not sync.is_running():
+            if not sync.is_running() and not get_setting("background.paused"):
                 r = _pj().run_once(240, mock=MOCK)
                 if r["measured"] or r["tagged"]:
                     log.info("پروژه‌ها: %s", r)
@@ -916,6 +916,13 @@ def api_hunter_run(req, m):
     return 202, {"started": True}
 
 
+def api_background_pause(req, m):
+    b = req.body()
+    if "paused" in b:
+        set_setting("background.paused", bool(b["paused"]))
+    return {"paused": bool(get_setting("background.paused"))}
+
+
 def api_hunter_pause(req, m):
     v = bool(req.body().get("paused"))
     set_setting("hunter.paused", v)
@@ -994,6 +1001,9 @@ def api_collector_tasks(req, m):
         c = q.get("city") or q["q"].replace("site:t.me ", "").split()[-1]
         if c not in cities:
             cities.append(c)
+    if get_setting("background.paused"):            # صاحب فروشگاه گفته فعلاً کار پس‌زمینه/شبانه نکن
+        return {"paused": True, "eitaa_queries": [], "eitaa_handles": [], "telegram_queries": [], "google_queries": [],
+                "torob_todo": [], "outreach": [], "intervals_hours": {}, "limits": {}}
     t = today_jalali()
     from datetime import timedelta
     start = t - timedelta(days=31)
@@ -1130,7 +1140,7 @@ ROUTES = [
     ("GET", r"/api/backup", api_backup_download), ("POST", r"/api/backup/restore", api_backup_restore),
     ("GET", r"/api/backup/status", api_backup_status),
     ("GET", r"/api/hunter", api_hunter), ("POST", r"/api/hunter/run", api_hunter_run),
-    ("POST", r"/api/hunter/pause", api_hunter_pause), ("GET", r"/api/hunter/coverage", api_hunter_coverage),
+    ("POST", r"/api/hunter/pause", api_hunter_pause), ("POST", r"/api/background/pause", api_background_pause), ("GET", r"/api/hunter/coverage", api_hunter_coverage),
     ("GET", r"/api/hunter/queries", api_hunter_queries),
     ("GET", r"/api/alerts", api_alerts), ("GET", r"/api/lift", api_lift), ("GET", r"/api/seo/ideas", api_seo_ideas), ("GET", r"/api/calls", api_calls), ("POST", r"/api/calls", api_call_add),
     ("GET", r"/api/projects", api_projects), ("POST", r"/api/projects", api_project_create),
@@ -1294,7 +1304,7 @@ def scheduler_loop() -> None:
     time.sleep(20)
     while True:
         try:
-            if sync.due() and not sync.is_running():
+            if sync.due() and not sync.is_running() and not get_setting("background.paused"):
                 _bg(sync.run_daily, 720, MOCK, False, pool=_sync_pool)
         except Exception:  # noqa: BLE001
             log.exception("خطای زمان‌بند")
@@ -1319,7 +1329,7 @@ def hunter_loop() -> None:
     time.sleep(90)
     while True:
         try:
-            if not get_setting("hunter.paused") and not sync.is_running():
+            if not get_setting("hunter.paused") and not get_setting("background.paused") and not sync.is_running():
                 _hunter_once(240)
         except Exception:  # noqa: BLE001
             log.exception("خطای شکارچی")

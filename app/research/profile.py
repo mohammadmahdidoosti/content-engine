@@ -107,8 +107,8 @@ def ingest(province: str, platform: str, rows: list[dict]) -> dict:
     add(province, [{**r, "platform": platform} for r in rows])
     n = 0
     with get_session() as db:
-        have = {c.username.lower(): c for c in db.query(ResearchChannel).filter(
-            ResearchChannel.province == province, ResearchChannel.platform == platform)}
+        have = {c.username.lower(): c for c in db.query(ResearchChannel).filter(ResearchChannel.province == province)
+                if (c.platform or "telegram") == platform}
         for r in rows:
             c = have.get(re.sub(r"[^A-Za-z0-9_.]", "", str(r.get("u") or "")).lower())
             ps = r.get("posts") or []

@@ -196,14 +196,18 @@ def _top(posts: list[dict], self_name: str = "") -> dict:
     by = defaultdict(list)
     for p in el:
         by[(p.get("ts") or "")[:7]].append(p)
-    allv = sorted(p["v"] for p in el)
-    q_all = allv[int(len(allv) * 0.75)]
+    def mark(ps):
+        # بر اساس رتبه، نه آستانه: با بازدیدهای برابر (گرد شده) هم دقیقاً یک‌چهارم «پربازدید» می‌شوند
+        ps = sorted(ps, key=lambda p: (-p["v"], p.get("ts") or ""))
+        k = max(1, round(len(ps) / 4))
+        return {id(p): i < k for i, p in enumerate(ps)}
+    glob = mark(el)
     out = {}
     for _, ps in by.items():
-        vs = sorted(p["v"] for p in ps)
-        q = vs[int(len(vs) * 0.75)] if len(vs) >= 8 else q_all
-        for p in ps:
-            out[id(p)] = p["v"] >= q
+        if len(ps) >= 8:
+            out.update(mark(ps))
+        else:
+            out.update({id(p): glob[id(p)] for p in ps})
     return out
 
 

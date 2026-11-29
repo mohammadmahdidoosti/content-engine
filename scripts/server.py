@@ -359,7 +359,12 @@ def api_research_add(req, m):
 
 def api_research_ingest(req, m):
     b = req.body()
-    return _rp().ingest(str(b.get("province") or "")[:60], str(b.get("platform") or ""), (b.get("rows") or [])[:500])
+    try:
+        return _rp().ingest(str(b.get("province") or "")[:60], str(b.get("platform") or ""), (b.get("rows") or [])[:500])
+    except Exception as e:  # noqa: BLE001
+        import traceback
+        log.warning("ingest: %s", traceback.format_exc())
+        raise HttpError(500, f"ingest: {type(e).__name__}: {str(e)[:300]}")
 
 
 def api_research_run(req, m):

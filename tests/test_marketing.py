@@ -564,3 +564,18 @@ def test_research_profile_flow(tmp_path, monkeypatch):
     assert s["channels"] == 1 and rp.profile("آذربایجان غربی")["data"]["overview"] == "نمونه"
     ch = rp.channels("آذربایجان غربی")
     assert ch[0]["u"] == "naqadeh_news" and ch[0]["median_views"]
+
+
+def test_research_enrich_text_measures():
+    from app.research import enrich as en
+    ku = [{"t": "ئەم پمپە بۆ باخەوانی شار لە بوکان دەکات"}] * 3 + [{"t": "خبر فوری از شهر"}]
+    az = [{"t": "بو گون اورمیه ده چوخ گوزل بیر گون ایدی سیزین ایله"}] * 2 + [{"t": "خبر"}] * 2
+    assert en.lang_shares(ku)["ku"] == 0.75 and en.lang_shares(az)["az"] == 0.5
+    b = en.buyer_shares([{"t": "آغاز برداشت سیب در باغ‌های نقده"}, {"t": "استخدام کارگر ساده"}, {"t": "خبر ورزشی"}, {"t": "باران"}])
+    assert b["کشاورز"] == 0.25 and b["کارجو"] == 0.25 and en.fit_from_share(0.25) == 3 and en.fit_from_share(0.04) == 0
+    a = en.Anchor2(anchor="برداشت سیب", keywords=["سیب", "برداشت"])
+
+    class C:
+        username, posts = "x", [{"t": "برداشت سیب شروع شد", "v": 300, "ts": "2026-10-01T10:00:00+00:00"}, {"t": "خبر", "v": 100}, {"t": "سیب گران شد", "v": 200}]
+    ev = en._evidence(a, [C()])
+    assert ev["posts"] == 2 and ev["channels"] == 1 and ev["view_lift"] == 1.25 and ev["months"] == {7: 1}

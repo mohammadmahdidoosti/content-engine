@@ -24,6 +24,8 @@ from app.db.models import Base
 from app.db.session import get_session
 
 log = logging.getLogger("research")
+MEASURE_WORKERS = 5     # خواندن هم‌زمان صفحه‌های t.me/s
+ANALYZE_WORKERS = 8     # فراخوانی هم‌زمان مدل
 
 
 def _now():
@@ -98,10 +100,9 @@ def measure(province: str, deadline: float, min_members: int = 500, limit: int =
         todo = [(c.id, c.username) for c in db.query(ResearchChannel).filter(
             ResearchChannel.province == province, ResearchChannel.status == "new",
             ResearchChannel.members >= min_members).order_by(ResearchChannel.members.desc()).limit(limit)]
-    done = 0
-    for cid, u in todo:
+    def one(cid, u):
         if time.monotonic() > deadline:
-            break
+            return 0
         try:
             d = fetch_telegram(u)
             posts = d["post_list"]
@@ -127,8 +128,11 @@ def measure(province: str, deadline: float, min_members: int = 500, limit: int =
                 c = db.get(ResearchChannel, cid)
                 c.status, c.error = "error", str(e)[:300]
                 db.commit()
-        done += 1
-        time.sleep(1.5)
+        time.sleep(0.5)
+        return 1
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=MEASURE_WORKERS) as ex:
+        done = sum(ex.map(lambda x: one(*x), todo))
     return {"measured": done, "left": max(0, len(todo) - done)}
 
 
@@ -170,9 +174,10 @@ def analyze(province: str, deadline: float, limit: int = 30, mock: bool = False)
               "تا فروشگاه «کاروان صنعت» (ابزار، کالای صنعتی، کشاورزی و ساختمانی) بداند با چه زبان و لنگر ذهنی‌ای با این "
               "مخاطب حرف بزند. عدد داخل پرانتز بازدید هر پست نسبت به میانه‌ی کانال است (۲.۰× یعنی دو برابر معمول). "
               "دقیق و مشخص بنویس؛ کلی‌گویی نکن. فقط چیزی بگو که از پست‌ها برمی‌آید. خروجی فقط JSON.")
-    for cid, u, title, city, m, posts in todo:
+    def one(item):
+        cid, u, title, city, m, posts = item
         if time.monotonic() > deadline:
-            break
+            return 0, 0.0
         user = (f"کانال: @{u} — {title or ''} | شهر: {city or '?'} | استان: {province}\n"
                 f"توضیح کانال: {(m or {}).get('description', '')}\n"
                 f"پست‌های اخیر:\n{_posts_text(posts or [])}\n\nاسکیما: {ChannelRead.model_json_schema()}")
@@ -187,14 +192,18 @@ def analyze(province: str, deadline: float, limit: int = 30, mock: bool = False)
                 c.analysis, c.status, c.analyzed_at = data.model_dump(), "analyzed", _now()
                 c.cost_usd = (c.cost_usd or 0) + c_usd
                 db.commit()
-            cost += c_usd
-            done += 1
+            return 1, c_usd
         except Exception as e:  # noqa: BLE001
             log.warning("تحلیل @%s ناموفق: %s", u, e)
             with get_session() as db:
                 c = db.get(ResearchChannel, cid)
                 c.status, c.error = "error", ("analysis: " + str(e))[:300]
                 db.commit()
+            return 0, 0.0
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=1 if mock else ANALYZE_WORKERS) as ex:
+        res = list(ex.map(one, todo))
+    done, cost = sum(r[0] for r in res), sum(r[1] for r in res)
     return {"analyzed": done, "cost_usd": round(cost, 4)}
 
 
@@ -283,8 +292,8 @@ def run(province: str, budget_sec: int = 600, mock: bool = False) -> dict:
     deadline = time.monotonic() + budget_sec
     out = {"measured": 0, "analyzed": 0, "cost_usd": 0.0}
     while time.monotonic() < deadline:
-        m = measure(province, deadline, limit=20)
-        a = analyze(province, deadline, limit=20, mock=mock)
+        m = measure(province, deadline, limit=40)
+        a = analyze(province, deadline, limit=48, mock=mock)
         out["measured"] += m["measured"]
         out["analyzed"] += a["analyzed"]
         out["cost_usd"] += a["cost_usd"]

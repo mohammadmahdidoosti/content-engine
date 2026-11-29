@@ -28,6 +28,8 @@ ECON = ("کشاورز", "کارگاه_صنعتی", "ساختمان_پیمانک�
 def quality(c) -> dict:
     from app.channels.metrics import score
     m = dict(c.metrics or {})
+    if (getattr(c, "platform", None) or "telegram") == "rubika":
+        m["view_rate"] = None          # عدد عضو روبیکا کلاً بادکرده است؛ نسبت بازدید به عضو آنجا معنی ندارد
     s, flags, _ = score(m, c.members)
     return {"score": s, "flags": flags, "view_rate": m.get("view_rate"), "ad_view_ratio": m.get("ad_view_ratio"),
             "ads_per_day": m.get("ads_per_day"), "last_post_days": m.get("last_post_days"),

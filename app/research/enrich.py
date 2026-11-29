@@ -180,9 +180,35 @@ def deepen(province: str, deadline: float, top: int = 50, pages: int = 6) -> dic
 
 
 
+def _eligible(p: dict, self_name: str = "") -> bool:
+    """پست قابل مقایسه: متن واقعی (۶۰+ نویسه)، تبلیغ نیست، بازدیدش کامل شده."""
+    from app.channels.metrics import classify_post
+    t = (p.get("t") or "").strip()
+    return bool(p.get("v")) and len(t) >= 60 and not _fresh(p) and classify_post(t, self_name) == "content"
+
+
+def _top(posts: list[dict], self_name: str = "") -> dict:
+    """id(پست) ← آیا در ربع پربازدیدِ همان کانال و همان ماه است؟
+    مقایسه در همان ماه، چون پست قدیمی‌تر بازدید بیشتری جمع کرده و کانال هم در طول سال بزرگ/کوچک می‌شود."""
+    el = [p for p in posts if _eligible(p, self_name)]
+    if len(el) < 8:
+        return {}
+    by = defaultdict(list)
+    for p in el:
+        by[(p.get("ts") or "")[:7]].append(p)
+    allv = sorted(p["v"] for p in el)
+    q_all = allv[int(len(allv) * 0.75)]
+    out = {}
+    for _, ps in by.items():
+        vs = sorted(p["v"] for p in ps)
+        q = vs[int(len(vs) * 0.75)] if len(vs) >= 8 else q_all
+        for p in ps:
+            out[id(p)] = p["v"] >= q
+    return out
+
+
 def _q75(posts: list[dict]) -> float:
-    """آستانه‌ی ربع بالای بازدید یک کانال؛ پست‌های کمتر از ۲ روزه حساب نمی‌شوند چون بازدیدشان هنوز کامل نشده."""
-    vs = sorted(p["v"] for p in posts if p.get("v") and not _fresh(p))
+    vs = sorted(p["v"] for p in posts if _eligible(p))
     return vs[int(len(vs) * 0.75)] if len(vs) >= 8 else 0
 
 
@@ -258,13 +284,13 @@ def measure_text(province: str) -> dict:
             m["buyer"] = buyer_shares(posts)
             c.metrics = m
             local = ((c.analysis or {}).get("geo") or {}).get("scope") in LOCAL
-            q = _q75(posts)
+            top = _top(posts, c.username) if local else {}
             for p in posts:
                 t = p.get("t") or ""
-                if local and q and p.get("v") and p.get("ts") and not _fresh(p):
+                if id(p) in top and p.get("ts"):
                     try:
                         h = datetime.fromisoformat(p["ts"]).astimezone(TEHRAN).hour
-                        hours[h].append(p["v"] >= q)
+                        hours[h].append(top[id(p)])
                     except ValueError:
                         pass
                 if classify_post(t, c.username) != "content" and COMPETE_RX.search(t):
@@ -325,13 +351,13 @@ def _evidence(anchor: Anchor2, chans: list[ResearchChannel]) -> dict:
     hits, lifts, chs, months = [], [], set(), Counter()
     for c in chans:
         posts = c.posts or []
-        q = _q75(posts)
+        top = _top(posts, getattr(c, "username", ""))
         for p in posts:
             t = p.get("t") or ""
             if rx.search(t):
                 chs.add(c.username)
-                if q and p.get("v") and not _fresh(p):
-                    lifts.append(p["v"] >= q)
+                if id(p) in top:
+                    lifts.append(top[id(p)])
                 hits.append((p.get("v") or 0, c.username, t[:200]))
                 if p.get("ts"):
                     try:

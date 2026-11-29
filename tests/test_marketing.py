@@ -574,13 +574,14 @@ def test_research_enrich_text_measures():
     b = en.buyer_shares([{"t": "آغاز برداشت سیب در باغ‌های نقده"}, {"t": "استخدام کارگر ساده"}, {"t": "خبر ورزشی"}, {"t": "باران"}])
     assert b["کشاورز"] == 0.25 and b["کارجو"] == 0.25 and en.fit_from_share(0.25) == 3 and en.fit_from_share(0.04) == 0
     a = en.Anchor2(anchor="برداشت سیب", keywords=["سیب", "برداشت"])
+    L = " — گزارش کامل از خبرنگار محلی درباره‌ی وضعیت بازار و مردم شهر در این هفته"
 
     class C:
         username = "x"
         # ۳۰ پست معمولی + ۱۰ پست سیب که ۵ تایش در ربع پربازدید است ← سهم ۵۰٪ در برابر ۲۵٪ مورد انتظار
-        posts = ([{"t": "خبر", "v": 100 + i} for i in range(30)]
-                 + [{"t": "سیب گران شد", "v": 900 if i < 5 else 50} for i in range(9)]
-                 + [{"t": "برداشت سیب شروع شد", "v": 50, "ts": "2026-10-01T10:00:00+00:00"}])
+        posts = ([{"t": "خبر روز" + L, "v": 100 + i} for i in range(30)]
+                 + [{"t": "سیب گران شد" + L, "v": 900 if i < 5 else 50} for i in range(9)]
+                 + [{"t": "برداشت سیب شروع شد" + L, "v": 50, "ts": "2026-10-01T10:00:00+00:00"}])
     ev = en._evidence(a, [C()])
     assert ev["posts"] == 10 and ev["channels"] == 1 and ev["view_lift"] == 2.0 and ev["months"] == {7: 1}
     assert en._lift([True] * 3) is None

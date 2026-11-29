@@ -430,7 +430,7 @@ def synthesize_v2(province: str, mock: bool = False) -> dict:
         for c in chans[:150]:
             a, m = c.analysis or {}, c.metrics or {}
             dl = Q.dialect(c) if name == "کردی‌زبان" else None
-            pf = {"eitaa": "ایتا", "rubika": "روبیکا", "bale": "بله"}.get(c.platform or "", "")
+            pf = {"eitaa": "ایتا", "rubika": "روبیکا", "bale": "بله", "instagram": "اینستاگرام"}.get(c.platform or "", "")
             lines.append(f"@{c.username} ({(pf + '، ') if pf else ''}{'گروه، ' if c.kind == 'group' else ''}{c.city or '?'}{'، ' + dl if dl else ''}، بازدید {m.get('median_views') or '?'}، کردی {int(100 * (m.get('lang') or {}).get('ku', 0))}٪، "
                          f"ترکی {int(100 * (m.get('lang') or {}).get('az', 0))}٪): {a.get('summary', '')} | موضوع: {'، '.join(a.get('topics', [])[:5])} | "
                          f"لنگرها: {'، '.join(a.get('local_anchors', [])[:6])} | پربازدید: {a.get('top_post_pattern', '')}")

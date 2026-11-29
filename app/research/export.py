@@ -13,7 +13,7 @@ from app.research import quality as Q
 from app.research.profile import URLS, ResearchChannel, ResearchProfile, province_stats
 
 TABLES = ("channels", "anchors", "cities", "platforms", "outside", "summary")
-PF = {"telegram": "تلگرام", "eitaa": "ایتا", "rubika": "روبیکا", "bale": "بله"}
+PF = {"telegram": "تلگرام", "eitaa": "ایتا", "rubika": "روبیکا", "bale": "بله", "instagram": "اینستاگرام"}
 SCOPE = {"city": "بومی شهر", "province": "بومی استان", "other_province": "استان دیگر", "iraq_kurdistan": "اقلیم کردستان عراق",
          "national": "سراسری", "foreign": "خارجی"}
 BUY = ("کشاورز", "کارگاه_صنعتی", "ساختمان_پیمانکار", "تعمیرکار_فنی", "کارجو")
@@ -61,7 +61,7 @@ def table(province: str, name: str) -> bytes:
         db.expunge_all()
     if name == "channels":
         head = ["پلتفرم", "لینک", "عنوان", "نوع", "شهر", "دامنه", "جای مخاطب", "عضو", "بازدید معمول", "پست در روز", "آگهی در روز",
-                "بازدید آگهی/پست عادی", "کیفیت برای آگهی (۰-۱۰۰)", "هشدارها", "روز از آخرین پست", "گروه زبانی", "گویش",
+                "بازدید آگهی/پست عادی", "نرخ تعامل اینستاگرام", "کیفیت برای آگهی (۰-۱۰۰)", "هشدارها", "روز از آخرین پست", "گروه زبانی", "گویش",
                 *[f"سهم پست {b}" for b in BUY], "زبان (برداشت مدل)", "خلاصه", "وضعیت"]
         rows = [head]
         for c in sorted(chans, key=lambda c: -((c.metrics or {}).get("median_views") or 0)):
@@ -72,7 +72,7 @@ def table(province: str, name: str) -> bytes:
             seg = _seg(c) if c.status == "analyzed" else ""
             rows.append([PF.get(pf, pf), URLS.get(pf, URLS["telegram"]) + c.username, (c.title or "")[:120],
                          "گروه" if c.kind == "group" else "کانال", c.city or "", SCOPE.get(g.get("scope"), ""), g.get("place", ""),
-                         c.members, m.get("median_views"), m.get("posts_per_day"), m.get("ads_per_day"), q.get("ad_view_ratio"),
+                         c.members, m.get("median_views") or m.get("median_plays"), m.get("posts_per_day"), m.get("ads_per_day"), q.get("ad_view_ratio"), m.get("engagement_rate"),
                          q.get("score"), " · ".join(q.get("flags") or []), m.get("last_post_days"), seg,
                          (Q.dialect(c) or "") if seg == "کردی‌زبان" else "",
                          *[((m.get("buyer") or {}).get(b)) for b in BUY], (a.get("language") or "")[:120],

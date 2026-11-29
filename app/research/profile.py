@@ -28,8 +28,8 @@ MEASURE_WORKERS = 5     # خواندن هم‌زمان صفحه‌های t.me/s
 ANALYZE_WORKERS = 16    # فراخوانی هم‌زمان مدل
 
 
-PLATFORMS = ("telegram", "eitaa", "rubika", "bale")
-URLS = {"telegram": "https://t.me/", "eitaa": "https://eitaa.com/", "rubika": "https://rubika.ir/", "bale": "https://ble.ir/"}
+PLATFORMS = ("telegram", "eitaa", "rubika", "bale", "instagram")
+URLS = {"telegram": "https://t.me/", "eitaa": "https://eitaa.com/", "rubika": "https://rubika.ir/", "bale": "https://ble.ir/", "instagram": "https://instagram.com/"}
 
 
 def _now():
@@ -40,7 +40,7 @@ class ResearchChannel(Base):
     __tablename__ = "research_channels"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     username: Mapped[str] = mapped_column(String(120), index=True)
-    platform: Mapped[str | None] = mapped_column(String(20), default="telegram")   # telegram | eitaa | rubika | bale
+    platform: Mapped[str | None] = mapped_column(String(20), default="telegram")   # telegram | eitaa | rubika | bale | instagram
     province: Mapped[str] = mapped_column(String(60), index=True)
     city: Mapped[str | None] = mapped_column(String(80))
     kind: Mapped[str] = mapped_column(String(20), default="channel")       # channel | group
@@ -128,18 +128,53 @@ def ingest(province: str, platform: str, rows: list[dict]) -> dict:
                         ts = datetime.fromisoformat(ts)
                     except ValueError:
                         ts = None
-                posts.append({"text": str(p.get("t") or "")[:1500], "views": p.get("v"), "ts": ts, "reactions": p.get("r") or 0})
+                posts.append({"text": str(p.get("t") or "")[:1500], "views": p.get("v"), "ts": ts, "reactions": p.get("r") or 0,
+                              "likes": p.get("l"), "comments": p.get("c")})
             posts.sort(key=lambda p: p["ts"] or datetime.min.replace(tzinfo=timezone.utc))
             m = compute(posts, c.members, c.username)
             c.metrics = {**{k: v for k, v in m.items() if isinstance(v, (int, float, str, type(None)))},
                          "description": str(r.get("about") or "")[:400], "platform": platform}
+            if platform == "instagram":
+                c.metrics.update(ig_metrics(posts, c.members))
             c.posts = [{"t": re.sub(r"\s+", " ", p["text"]).strip()[:500], "v": p["views"],
-                        "ts": p["ts"].isoformat() if p["ts"] else None} for p in posts[-220:]]
+                        "ts": p["ts"].isoformat() if p["ts"] else None,
+                        **({"l": p["likes"], "c": p["comments"]} if p.get("likes") is not None else {})} for p in posts[-220:]]
             if c.status in ("new", "error", "measured", "skip", None):
                 c.status, c.error, c.measured_at = "measured", None, _now()
             n += 1
         db.commit()
     return {"ingested": n}
+
+
+def ig_metrics(posts: list[dict], followers: int | None) -> dict:
+    """اینستاگرام: نرخ تعامل (لایک+کامنت ÷ فالوئر) روی پست‌های ۶۰ روز اخیر، و بازدید ریلز.
+    بازدید ریلز «پخش» است (پخش خودکار و تکراری را هم می‌شمارد)؛ برای مقایسه با تلگرام حدود یک‌سوم تا نصف حساب شود."""
+    from statistics import median
+    now = datetime.now(timezone.utc)
+    rec = [p for p in posts if p.get("likes") is not None and p.get("ts") and (now - p["ts"]).days <= 60] or \
+          [p for p in posts if p.get("likes") is not None]
+    out: dict = {"followers": followers}
+    if not rec:
+        return out
+    eng = [(p["likes"] or 0) + (p["comments"] or 0) for p in rec]
+    out["median_likes"] = round(median([p["likes"] or 0 for p in rec]))
+    out["median_comments"] = round(median([p["comments"] or 0 for p in rec]))
+    out["engagement_rate"] = round(median(eng) / followers, 4) if followers else None
+    plays = [p["views"] for p in posts if p.get("views")]
+    out["median_plays"] = round(median(plays)) if plays else None
+    out["play_rate"] = round(out["median_plays"] / followers, 3) if plays and followers else None
+    # «بازدید معمول» هم‌سنگ تلگرام: ۴۰٪ پخش ریلز (تخمین محافظه‌کارانه؛ برای مقایسه‌ی پلتفرم‌ها و جمع مخاطب)
+    out["median_views"] = round(out["median_plays"] * IG_PLAY_TO_VIEW) if plays else None
+    out["expected_ad_views"] = out["median_views"]
+    ts = sorted(p["ts"] for p in posts if p.get("ts"))
+    if ts:
+        out["last_post_days"] = (now - ts[-1]).days
+        recent = [t for t in ts if (now - t).days <= 30]
+        out["posts_per_day"] = round(len(recent) / 30, 2) if len(ts) > len(recent) else round(len(ts) / max(1, (now - ts[0]).days or 1), 2)
+    return out
+
+
+IG_PLAY_TO_VIEW = 0.4
 
 
 # ---------------- ۲. اندازه‌گیری ----------------

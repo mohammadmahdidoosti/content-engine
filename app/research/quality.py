@@ -30,9 +30,24 @@ def quality(c) -> dict:
     m = dict(c.metrics or {})
     if (getattr(c, "platform", None) or "telegram") == "rubika":
         m["view_rate"] = None          # عدد عضو روبیکا کلاً بادکرده است؛ نسبت بازدید به عضو آنجا معنی ندارد
+    ig = (getattr(c, "platform", None) or "telegram") == "instagram"
+    if ig:
+        m["view_rate"] = None          # پخش ریلز با «بازدید» تلگرام هم‌جنس نیست؛ سلامت فالوئر را نرخ تعامل می‌سنجد
     s, flags, _ = score(m, c.members)
+    if ig:
+        er, fol = m.get("engagement_rate"), c.members or 0
+        if er is not None and fol >= 5000:
+            if er < 0.002:
+                s = round(s * 0.35, 1)
+                flags.append(f"تعامل فقط {er * 100:.2f}٪ فالوئر؛ احتمال فالوئر فیک")
+            elif er < 0.005:
+                s = round(s * 0.7, 1)
+                flags.append(f"تعامل کم ({er * 100:.2f}٪ فالوئر)")
+            elif er > 0.25:
+                flags.append("لایک بیشتر از حد معمول؛ احتمال لایک خریدنی")
     return {"score": s, "flags": flags, "view_rate": m.get("view_rate"), "ad_view_ratio": m.get("ad_view_ratio"),
             "ads_per_day": m.get("ads_per_day"), "last_post_days": m.get("last_post_days"),
+            "engagement_rate": m.get("engagement_rate"),
             "suspect": any("خریدنی" in f or "فیک" in f for f in flags)}
 
 

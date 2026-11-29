@@ -677,3 +677,23 @@ def test_research_export_csv(tmp_path, monkeypatch):
     assert "زمستان" in an and "آذر" in an
     for t in rx.TABLES:
         assert rx.table("آذربایجان غربی", t)
+
+
+def test_research_instagram_ingest(tmp_path, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from app.research import profile as P, quality as Q
+    from app.db.session import get_session
+    now = datetime.now(timezone.utc)
+    posts = [{"t": f"پست {i}", "ts": (now - timedelta(days=i)).timestamp(), "l": 900 + i, "c": 40, "v": (50000 if i % 2 else None)} for i in range(12)]
+    fake = [{"t": "x", "ts": (now - timedelta(days=i)).timestamp(), "l": 30, "c": 1} for i in range(12)]
+    P.ingest("تست‌اینستا", "instagram", [{"u": "good_page", "t": "صفحه", "n": 100000, "posts": posts},
+                                          {"u": "fake_page", "t": "فیک", "n": 300000, "posts": fake}])
+    with get_session() as db:
+        cs = {c.username: c for c in db.query(P.ResearchChannel).filter(P.ResearchChannel.province == "تست‌اینستا")}
+        g, f = cs["good_page"], cs["fake_page"]
+        assert g.platform == "instagram" and g.status == "measured"
+        assert 0.009 < g.metrics["engagement_rate"] < 0.01
+        assert g.metrics["median_plays"] == 50000 and g.metrics["median_views"] == 20000
+        assert g.metrics["last_post_days"] == 0 and g.posts[0].get("l") is not None
+        assert not Q.quality(g)["suspect"]
+        assert Q.quality(f)["suspect"]

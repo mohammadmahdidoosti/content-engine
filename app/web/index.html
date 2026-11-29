@@ -285,9 +285,9 @@ async function research(){
   document.querySelectorAll("[data-buyer]").forEach(b => b.onclick = () => { RS.buyer = b.dataset.buyer; research(); });
 }
 
-const PFURL = {telegram: "https://t.me/", eitaa: "https://eitaa.com/", rubika: "https://rubika.ir/", bale: "https://ble.ir/"};
+const PFURL = {telegram: "https://t.me/", eitaa: "https://eitaa.com/", rubika: "https://rubika.ir/", bale: "https://ble.ir/", instagram: "https://instagram.com/"};
 const ECON_N = {کشاورز: "کشاورزی", کارگاه_صنعتی: "صنعت", ساختمان_پیمانکار: "ساختمان", تعمیرکار_فنی: "تعمیر/فنی", مرز_و_بار: "مرز و بار", کارجو: "کار"};
-const PFNAME = {telegram: "", eitaa: "ایتا", rubika: "روبیکا", bale: "بله"};
+const PFNAME = {telegram: "", eitaa: "ایتا", rubika: "روبیکا", bale: "بله", instagram: "اینستاگرام"};
 const chLink = c => `<a href="${PFURL[c.platform || "telegram"] || PFURL.telegram}${esc(c.u)}" target="_blank" rel="noopener">@${esc(c.u)}</a>${PFNAME[c.platform || "telegram"] ? ` <span class="badge">${PFNAME[c.platform]}</span>` : ""}`;
 let RSEG = "", RB2 = "کشاورز";
 function researchV2(pick, nav, d){

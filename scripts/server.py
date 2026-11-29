@@ -370,7 +370,7 @@ def api_research_ingest(req, m):
 def api_research_run(req, m):
     b = req.body()
     pv, budget = str(b.get("province") or "")[:60], max(60, min(7200, int(b.get("budget") or 600)))
-    mm = max(30, min(5000, int(b.get("min_members") or 500)))
+    mm = max(0, min(5000, int(b.get("min_members", 500))))
     an = str(b.get("analyze", "1")) not in ("0", "false", "False")
     if pv == "*":          # همه‌ی استان‌ها پشت سر هم (برای جمع‌آوری بدون تحلیل)
         def _all():

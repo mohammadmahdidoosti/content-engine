@@ -101,11 +101,13 @@ def geo_tag(province: str, deadline: float, batch: int = 25, mock: bool = False,
               "iraq_kurdistan (اقلیم کردستان عراق: اربیل، سلیمانیه، دهوک و...)، national (سراسری ایران؛ خبرگزاری و کانال‌های کلی)، "
               "foreign (کشور دیگر یا کردهای خارج از کشور). کانالی که فقط خبر سراسری بازپخش می‌کند national است حتی اگر اسم شهری داشته باشد. "
               "خروجی فقط JSON.") % (province, province)
-    done = 0
-    for i in range(0, len(rows), batch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(i):
         if time.monotonic() > deadline:
-            break
+            return 0
         chunk = rows[i:i + batch]
+        done = 0
         if mock:
             items = [GeoItem(id=r[0], scope="city", place=r[3] or "") for r in chunk]
         else:
@@ -116,7 +118,7 @@ def geo_tag(province: str, deadline: float, batch: int = 25, mock: bool = False,
                 items = res.data.items
             except Exception as e:  # noqa: BLE001
                 log.warning("geo ناموفق: %s", e)
-                continue
+                return 0
         with get_session() as db:
             for it in items:
                 c = db.get(ResearchChannel, it.id)
@@ -127,7 +129,10 @@ def geo_tag(province: str, deadline: float, batch: int = 25, mock: bool = False,
                 c.analysis = a
                 done += 1
             db.commit()
-    return {"geo_tagged": done}
+        return done
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        total = sum(ex.map(one, range(0, len(rows), batch)))
+    return {"geo_tagged": total}
 
 
 # ---------------- پست‌های قدیمی‌تر ----------------
@@ -385,10 +390,11 @@ def synthesize_v2(province: str, mock: bool = False) -> dict:
             continue
         chans.sort(key=lambda c: -((c.metrics or {}).get("median_views") or 0))
         lines = []
-        for c in chans[:110]:
+        for c in chans[:150]:
             a, m = c.analysis or {}, c.metrics or {}
             dl = Q.dialect(c) if name == "کردی‌زبان" else None
-            lines.append(f"@{c.username} ({c.city or '?'}{'، ' + dl if dl else ''}، بازدید {m.get('median_views') or '?'}، کردی {int(100 * (m.get('lang') or {}).get('ku', 0))}٪، "
+            pf = {"eitaa": "ایتا", "rubika": "روبیکا", "bale": "بله"}.get(c.platform or "", "")
+            lines.append(f"@{c.username} ({(pf + '، ') if pf else ''}{'گروه، ' if c.kind == 'group' else ''}{c.city or '?'}{'، ' + dl if dl else ''}، بازدید {m.get('median_views') or '?'}، کردی {int(100 * (m.get('lang') or {}).get('ku', 0))}٪، "
                          f"ترکی {int(100 * (m.get('lang') or {}).get('az', 0))}٪): {a.get('summary', '')} | موضوع: {'، '.join(a.get('topics', [])[:5])} | "
                          f"لنگرها: {'، '.join(a.get('local_anchors', [])[:6])} | پربازدید: {a.get('top_post_pattern', '')}")
         extra = ""
@@ -435,6 +441,7 @@ def synthesize_v2(province: str, mock: bool = False) -> dict:
     data = {"version": 2, "segments": out, "hour_lift": tm["hour_lift"], "competitors": tm["competitors"],
             "outside": {k: sorted(v, key=lambda x: -(x["members"] or 0)) for k, v in outside.items()},
             "demand": _demand(province), "local_channels": len(local),
+            "platforms": Q.platforms(local),
             "city_economy": Q.city_economy(local), "reach": Q.reach(local), "coverage": Q.coverage(local),
             "quality": {"suspect": sorted(({"u": c.username, "platform": c.platform or "telegram", "city": c.city, "members": c.members,
                                             "median_views": (c.metrics or {}).get("median_views"), "flags": Q.quality(c)["flags"]}

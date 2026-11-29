@@ -121,3 +121,20 @@ def confidence(ev: dict) -> str:
     if ch >= 4 and lifts >= 20 and top <= 0.5:
         return "متوسط"
     return "کم"
+
+
+def platforms(chans: list) -> dict:
+    """هر پلتفرم: چند کانال، چند کانال سالم و فعال، میانه‌ی «بازدید معمول»، جمع بازدید سالم، و پوشش شهرها."""
+    from statistics import median
+    out = {}
+    by = defaultdict(list)
+    for c in chans:
+        by[getattr(c, "platform", None) or "telegram"].append(c)
+    for pf, cs in by.items():
+        ok = [c for c in cs if c.kind != "group" and (c.metrics or {}).get("median_views")
+              and not quality(c)["suspect"] and ((c.metrics or {}).get("last_post_days") or 0) <= 30]
+        vs = [(c.metrics or {})["median_views"] for c in ok]
+        out[pf] = {"channels": len(cs), "groups": sum(1 for c in cs if c.kind == "group"), "healthy": len(ok),
+                   "median_views": round(median(vs)) if vs else None, "views_sum": sum(vs),
+                   "cities": len({c.city for c in ok if c.city})}
+    return out

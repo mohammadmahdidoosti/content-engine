@@ -344,6 +344,9 @@ function researchV2(pick, nav, d){
     <div class="card"><header>رقبا و آگهی‌دهنده‌های ابزار، پمپ، کشاورزی و ساختمان در این کانال‌ها</header>
       <div style="overflow:auto;max-height:420px"><table><tr><th>آگهی‌دهنده</th><th>کانال‌ها</th><th>آگهی</th><th>نمونه</th></tr>
       ${(pr.competitors || []).map(c => `<tr><td><a href="https://t.me/${esc(c.handle)}" target="_blank" rel="noopener">@${esc(c.handle)}</a></td><td>${fa(c.channels)}</td><td>${fa(c.ads)}</td><td class="small muted">${esc(c.sample)}</td></tr>`).join("") || '<tr><td class="muted">—</td></tr>'}</table></div></div>
+    <div class="card"><header>پلتفرم‌ها <span class="small muted">کانال سالم = فعال در ۳۰ روز اخیر و بدون بازدید/عضو مشکوک</span></header>
+      <div style="overflow:auto"><table><tr><th>پلتفرم</th><th>کانال</th><th>گروه</th><th>کانال سالم</th><th>بازدید معمول (میانه)</th><th>جمع بازدید سالم</th><th>شهر پوشش‌داده</th></tr>
+      ${Object.entries(pr.platforms || {}).map(([k, v]) => `<tr><td><b>${PFNAME[k] || "تلگرام"}</b></td><td>${fa(v.channels)}</td><td>${fa(v.groups)}</td><td>${fa(v.healthy)}</td><td>${fa(v.median_views)}</td><td>${fa(v.views_sum)}</td><td>${fa(v.cities)}</td></tr>`).join("")}</table></div></div>
     <div class="grid2">
       <div class="card"><header>اقتصاد شهرها <span class="small muted">از سهم واقعی پست‌های کانال‌های هر شهر؛ عدد = چند برابر میانگین استان</span></header>
         <div style="overflow:auto;max-height:420px"><table><tr><th>شهر</th><th>غالب</th>${Object.values(ECON_N).filter(x => x !== "کار").map(x => `<th>${x}</th>`).join("")}<th>پست</th></tr>

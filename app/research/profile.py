@@ -359,6 +359,17 @@ def run(province: str, budget_sec: int = 600, mock: bool = False, min_members: i
     return out
 
 
+def summary() -> dict:
+    """استان ← پلتفرم ← وضعیت ← تعداد (سبک، برای دیدن پیشرفت جمع‌آوری)."""
+    from sqlalchemy import func
+    out = {}
+    with get_session() as db:
+        for pv, pf, st, n in db.query(ResearchChannel.province, ResearchChannel.platform, ResearchChannel.status, func.count()) \
+                .group_by(ResearchChannel.province, ResearchChannel.platform, ResearchChannel.status):
+            out.setdefault(pv, {}).setdefault(pf or "telegram", {})[st] = n
+    return out
+
+
 def provinces_with_channels() -> list[str]:
     from sqlalchemy import func
     with get_session() as db:

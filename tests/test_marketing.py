@@ -557,7 +557,7 @@ def test_research_profile_flow(tmp_path, monkeypatch):
                                   {"u": "naqadeh_group", "n": 900, "kind": "group", "t": "گپ نقده", "q": ["نقده"]}])
     assert r["added"] == 2
     out = rp.run("آذربایجان غربی", 30, mock=True)
-    assert out["measure"]["measured"] == 1 and out["analyze"]["analyzed"] == 1
+    assert out["measured"] == 1 and out["analyzed"] == 1
     st = rp.status("آذربایجان غربی")
     assert st["by_status"] == {"analyzed": 1, "skip": 1}
     s = rp.synthesize("آذربایجان غربی", mock=True)

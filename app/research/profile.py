@@ -279,7 +279,15 @@ def profile(province: str) -> dict | None:
 
 
 def run(province: str, budget_sec: int = 600, mock: bool = False) -> dict:
+    """تا تمام شدن وقت: نوبتی ۲۰ کانال اندازه‌گیری و ۲۰ کانال تحلیل."""
     deadline = time.monotonic() + budget_sec
-    out = {"measure": measure(province, deadline - budget_sec * 0.4)}
-    out["analyze"] = analyze(province, deadline, mock=mock)
+    out = {"measured": 0, "analyzed": 0, "cost_usd": 0.0}
+    while time.monotonic() < deadline:
+        m = measure(province, deadline, limit=20)
+        a = analyze(province, deadline, limit=20, mock=mock)
+        out["measured"] += m["measured"]
+        out["analyzed"] += a["analyzed"]
+        out["cost_usd"] += a["cost_usd"]
+        if not m["measured"] and not a["analyzed"]:
+            break
     return out

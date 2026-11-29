@@ -279,14 +279,13 @@ def deepen_year(province: str, deadline: float, top: int = 25, points: int = 12)
 def measure_text(province: str) -> dict:
     from app.channels.metrics import classify_post
     hours, comp = defaultdict(list), defaultdict(lambda: {"n": 0, "channels": set(), "sample": ""})
+    upd = {}
     with get_session() as db:
         rows = db.query(ResearchChannel).filter(ResearchChannel.province == province, ResearchChannel.status == "analyzed").all()
+        db.expunge_all()
         for c in rows:
             posts = c.posts or []
-            m = dict(c.metrics or {})
-            m["lang"] = lang_shares(posts)
-            m["buyer"] = buyer_shares(posts)
-            c.metrics = m
+            upd[c.id] = {"lang": lang_shares(posts), "buyer": buyer_shares(posts)}
             local = ((c.analysis or {}).get("geo") or {}).get("scope") in LOCAL
             top = _top(posts, c.username) if local else {}
             for p in posts:
@@ -304,7 +303,15 @@ def measure_text(province: str) -> dict:
                         comp[k]["channels"].add(c.username)
                         comp[k]["sample"] = comp[k]["sample"] or t[:160]
                         comp[k]["handle"] = hnd
+    # فقط همین دو فیلد نوشته می‌شود و روی آخرین نسخه‌ی هر کانال (اگر هم‌زمان داده‌ی تازه آمده باشد، رونویسی نشود)
+    with get_session() as db:
+        for cid, u in upd.items():
+            c = db.get(ResearchChannel, cid)
+            if c is not None:
+                c.metrics = {**(c.metrics or {}), **u}
         db.commit()
+    for c in rows:
+        c.metrics = {**(c.metrics or {}), **upd.get(c.id, {})}
     hour_lift = {h: _lift(v) for h, v in sorted(hours.items()) if len(v) >= 30}
     competitors = sorted(({"handle": v["handle"], "ads": v["n"], "channels": len(v["channels"]), "sample": v["sample"]}
                           for v in comp.values() if v["n"] >= 2), key=lambda x: (-x["channels"], -x["ads"]))[:30]

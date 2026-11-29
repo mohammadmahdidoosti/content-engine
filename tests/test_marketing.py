@@ -520,3 +520,16 @@ def test_project_tracking_and_segments(tmp_path, monkeypatch):
     from app.channels import outreach as O
     assert "حامی رسانه‌ای" in O.project_text("از دبیرخانه هستیم.", ["انجمن 🔖"], "partner")
     get_settings.cache_clear() if hasattr(get_settings, "cache_clear") else None
+
+
+def test_backtest_engine(monkeypatch):
+    from app.plan import backtest as bt
+    monkeypatch.setattr(bt, "plan_file", lambda: {"cats": [{"id": "A", "segments": [{"provinces": ["تهران"], "peak": [9], "good": []}]},
+                                                          {"id": "B", "segments": [{"provinces": ["فارس"], "peak": [3], "good": []}]}],
+                                                 "prov": [{"name": "تهران", "vic": 100}, {"name": "فارس", "vic": 50}, {"name": "گیلان", "vic": 10}]})
+    cells = [("1405-0%d" % m, "A", "تهران") for m in range(1, 10) for _ in range(5)] + [("1405-0%d" % m, "B", "فارس") for m in range(1, 10) for _ in range(5)]
+    r = bt.run({"history": 1}, cells, k=2, min_orders=5)
+    assert r["capture"] == 1.0                       # سابقه‌ی کامل ← هر دو خانه در دو خانه‌ی اول
+    rnd = bt.run({}, cells, k=2, min_orders=5)
+    assert rnd["capture"] < 0.5 and r["months"][0]["month"] == "1405-03"
+    assert bt._jm("2026-06-14T10:00:00") == "1405-03"

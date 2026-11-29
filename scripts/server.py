@@ -339,6 +339,25 @@ def api_history(req, m):
     return summary()
 
 
+def api_backtest(req, m):
+    """بک‌تست انتخاب «کالا × استان» روی سفارش‌های گذشته؛ w=season:1,history:1,... برای حالت دستی."""
+    from app.plan import backtest
+    w = {}
+    for part in (req.q("w") or "").split(","):
+        k, _, v = part.partition(":")
+        if k.strip() in ("season", "history", "prov", "plan", "size"):
+            try:
+                w[k.strip()] = float(v)
+            except ValueError:
+                pass
+    k = max(1, min(200, _int(req.q("k") or 20, "k")))
+    out = backtest.compare(req.q("status") or "good", k, req.q("exclude_last") == "1", w or None)
+    pairs = [tuple(x.split("|", 1)) for x in (req.q("pairs") or "").split(",") if "|" in x]
+    if pairs:
+        out["pairs"] = backtest.rank_pairs(pairs, w or backtest.PRESETS["همه با هم"], req.q("status") or "good")
+    return out
+
+
 def api_history_run(req, m):
     from app.tracking.history import sync_history
     if sync.is_running():
@@ -1130,7 +1149,7 @@ ROUTES = [
     ("POST", r"/api/settings/margins", api_margins),
     ("POST", r"/api/assistant/ask", api_assistant_ask), ("GET", r"/api/assistant", api_assistant_stats),
     ("POST", r"/api/bots/setup", api_bots_setup),
-    ("GET", r"/api/history", api_history), ("POST", r"/api/history/run", api_history_run),
+    ("GET", r"/api/history", api_history), ("GET", r"/api/backtest", api_backtest), ("POST", r"/api/history/run", api_history_run),
     ("GET", r"/api/pricing", api_pricing_status), ("POST", r"/api/pricing/run", api_pricing_run),
     ("GET", r"/api/pricing/todo", api_pricing_todo),
     ("GET", r"/api/offline", api_offline), ("POST", r"/api/offline/import", api_offline_import),

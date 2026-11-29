@@ -1,0 +1,285 @@
+"""
+پروفایل مخاطب هر استان از روی کانال‌های عمومی تلگرامِ همان استان.
+
+مرحله‌ها (هر کدام جدا قابل اجرا، نتیجه در جدول research_channels و research_profiles):
+1. add       — فهرست کانال/گروه‌های پیداشده (از جست‌وجوی تلگرام) با شهر و استان
+2. measure   — از t.me/s/<نام>: عضو، بازدید، تناوب، سهم تبلیغ و ~۴۰ پست آخر (فقط کانال‌های عمومی؛ گروه‌ها فقط فهرست می‌شوند)
+3. analyze   — مدل ارزان (llm_fast_model) برای هر کانال: موضوع‌ها، لحن، زبان/گویش، لنگرهای محلی،
+               پست‌های پربازدید چه هستند، شکل تبلیغ‌ها، ربط به خریدار کالای صنعتی/کشاورزی/ساختمانی
+4. synthesize— جمع‌بندی استان: علاقه‌ها، گویش، لنگرهای آماده، لحن پیشنهادی، بهترین کانال‌ها برای هر نوع مخاطب
+اطلاعات شخصی ذخیره نمی‌شود؛ فقط محتوای عمومی کانال‌ها.
+"""
+import logging
+import math
+import re
+import time
+from datetime import datetime, timezone
+from statistics import median
+
+from pydantic import BaseModel, Field
+from sqlalchemy import JSON, DateTime, Float, Integer, String, Text
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db.models import Base
+from app.db.session import get_session
+
+log = logging.getLogger("research")
+
+
+def _now():
+    return datetime.now(timezone.utc)
+
+
+class ResearchChannel(Base):
+    __tablename__ = "research_channels"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    username: Mapped[str] = mapped_column(String(120), index=True)
+    province: Mapped[str] = mapped_column(String(60), index=True)
+    city: Mapped[str | None] = mapped_column(String(80))
+    kind: Mapped[str] = mapped_column(String(20), default="channel")       # channel | group
+    title: Mapped[str | None] = mapped_column(Text)
+    members: Mapped[int | None] = mapped_column(Integer)
+    found_by: Mapped[list] = mapped_column(JSON, default=list)               # عبارت‌های جست‌وجو
+    status: Mapped[str] = mapped_column(String(20), default="new")         # new | measured | analyzed | error | skip
+    error: Mapped[str | None] = mapped_column(Text)
+    metrics: Mapped[dict] = mapped_column(JSON, default=dict)
+    posts: Mapped[list] = mapped_column(JSON, default=list)                  # [{t, v, ts}] متن کوتاه‌شده
+    analysis: Mapped[dict] = mapped_column(JSON, default=dict)
+    measured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    analyzed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
+
+
+class ResearchProfile(Base):
+    __tablename__ = "research_profiles"
+    province: Mapped[str] = mapped_column(String(60), primary_key=True)
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+    report: Mapped[str | None] = mapped_column(Text)
+    channels: Mapped[int] = mapped_column(Integer, default=0)
+    cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+# ---------------- ۱. افزودن ----------------
+def add(province: str, rows: list[dict]) -> dict:
+    """rows: [{u, n, kind, t, city, q}]"""
+    added = updated = 0
+    with get_session() as db:
+        have = {c.username.lower(): c for c in db.query(ResearchChannel).filter(ResearchChannel.province == province)}
+        for r in rows:
+            u = re.sub(r"[^A-Za-z0-9_]", "", str(r.get("u") or ""))[:120]
+            if len(u) < 4:
+                continue
+            c = have.get(u.lower())
+            if c is None:
+                c = ResearchChannel(username=u, province=province, found_by=[], status="new", metrics={}, posts=[], analysis={}, cost_usd=0.0)
+                db.add(c)
+                have[u.lower()] = c
+                added += 1
+            else:
+                updated += 1
+            c.kind = "group" if r.get("kind") == "group" else "channel"
+            c.title = (r.get("t") or c.title or "")[:300]
+            c.members = int(r.get("n") or c.members or 0)
+            if r.get("city"):
+                c.city = str(r["city"])[:80]
+            c.found_by = list(dict.fromkeys((c.found_by or []) + [str(q)[:60] for q in (r.get("q") or [])]))[:20]
+            if c.kind == "group" and c.status in ("new", None):
+                c.status = "skip"          # محتوای گروه بدون عضویت خوانده نمی‌شود
+        db.commit()
+    return {"added": added, "updated": updated}
+
+
+# ---------------- ۲. اندازه‌گیری ----------------
+def measure(province: str, deadline: float, min_members: int = 500, limit: int = 40) -> dict:
+    from app.channels.metrics import compute
+    from app.channels.telegram import fetch_telegram
+    with get_session() as db:
+        todo = [(c.id, c.username) for c in db.query(ResearchChannel).filter(
+            ResearchChannel.province == province, ResearchChannel.status == "new",
+            ResearchChannel.members >= min_members).order_by(ResearchChannel.members.desc()).limit(limit)]
+    done = 0
+    for cid, u in todo:
+        if time.monotonic() > deadline:
+            break
+        try:
+            d = fetch_telegram(u)
+            posts = d["post_list"]
+            if d.get("min_post_id") and len(posts) < 40:
+                try:
+                    posts = fetch_telegram(u, before=d["min_post_id"])["post_list"] + posts
+                except Exception:  # noqa: BLE001
+                    pass
+            m = compute(posts, d.get("members"), u)
+            keep = [{"t": re.sub(r"\s+", " ", p.get("text") or "").strip()[:500], "v": p.get("views"),
+                     "ts": p["ts"].isoformat() if p.get("ts") else None} for p in posts[-45:]]
+            with get_session() as db:
+                c = db.get(ResearchChannel, cid)
+                c.members = d.get("members") or c.members
+                c.title = d.get("title") or c.title
+                c.metrics = {**{k: v for k, v in m.items() if isinstance(v, (int, float, str, type(None)))},
+                             "description": (d.get("description") or "")[:400]}
+                c.posts = keep
+                c.status, c.error, c.measured_at = "measured", None, _now()
+                db.commit()
+        except Exception as e:  # noqa: BLE001
+            with get_session() as db:
+                c = db.get(ResearchChannel, cid)
+                c.status, c.error = "error", str(e)[:300]
+                db.commit()
+        done += 1
+        time.sleep(1.5)
+    return {"measured": done, "left": max(0, len(todo) - done)}
+
+
+# ---------------- ۳. تحلیل هر کانال ----------------
+class ChannelRead(BaseModel):
+    summary: str = Field(description="یک جمله: این کانال چیست و مخاطبش کیست")
+    topics: list[str] = Field(default_factory=list, description="۳ تا ۶ موضوع اصلی پست‌ها")
+    tone: str = Field(default="", description="لحن غالب: رسمی خبری | خودمانی | طنز | احساسی | آگهی‌محور | ...")
+    language: str = Field(default="فارسی", description="زبان/گویش غالب: فارسی، ترکی آذری، کردی سورانی، کردی کرمانجی، لری، ...")
+    local_anchors: list[str] = Field(default_factory=list, description="لنگرهای ذهنی محلی: مناسبت‌ها، دغدغه‌ها، افتخارها، "
+                                     "مشکلات، فصل‌ها، اصطلاحات بومی که مردم این شهر با آن درگیرند (هر کدام کوتاه)")
+    top_post_pattern: str = Field(default="", description="پست‌های پربازدیدتر از چه جنسی‌اند (با توجه به عدد بازدید)")
+    ads_seen: str = Field(default="", description="چه نوع تبلیغ‌هایی در کانال دیده می‌شود و با چه قالبی")
+    buyer_fit: dict[str, int] = Field(default_factory=dict, description="تناسب مخاطب با خریدار هر گروه، ۰ تا ۳: "
+                                      "کشاورز، کارگاه_صنعتی، ساختمان_پیمانکار، تعمیرکار_فنی، کارجو")
+    usable: bool = Field(default=True, description="برای تبلیغ کالای صنعتی/کشاورزی/ساختمانی قابل استفاده است؟")
+
+
+def _posts_text(posts: list[dict], n: int = 30) -> str:
+    vs = [p["v"] for p in posts if p.get("v")]
+    med = median(vs) if vs else 0
+    out = []
+    for p in posts[-n:]:
+        if not p.get("t"):
+            continue
+        rel = f"{p['v'] / med:.1f}×" if med and p.get("v") else "?"
+        out.append(f"- ({rel}) {p['t'][:260]}")
+    return "\n".join(out)
+
+
+def analyze(province: str, deadline: float, limit: int = 30, mock: bool = False) -> dict:
+    from app.brain.llm import get_llm
+    from app.config import get_settings
+    with get_session() as db:
+        todo = [(c.id, c.username, c.title, c.city, c.metrics, c.posts) for c in db.query(ResearchChannel).filter(
+            ResearchChannel.province == province, ResearchChannel.status == "measured").limit(limit)]
+    done, cost = 0, 0.0
+    system = ("تو پژوهشگر بازار و رسانه‌ی محلی ایران هستی. از روی پست‌های اخیر یک کانال تلگرام محلی، مخاطبش را بشناس "
+              "تا فروشگاه «کاروان صنعت» (ابزار، کالای صنعتی، کشاورزی و ساختمانی) بداند با چه زبان و لنگر ذهنی‌ای با این "
+              "مخاطب حرف بزند. عدد داخل پرانتز بازدید هر پست نسبت به میانه‌ی کانال است (۲.۰× یعنی دو برابر معمول). "
+              "دقیق و مشخص بنویس؛ کلی‌گویی نکن. فقط چیزی بگو که از پست‌ها برمی‌آید. خروجی فقط JSON.")
+    for cid, u, title, city, m, posts in todo:
+        if time.monotonic() > deadline:
+            break
+        user = (f"کانال: @{u} — {title or ''} | شهر: {city or '?'} | استان: {province}\n"
+                f"توضیح کانال: {(m or {}).get('description', '')}\n"
+                f"پست‌های اخیر:\n{_posts_text(posts or [])}\n\nاسکیما: {ChannelRead.model_json_schema()}")
+        try:
+            if mock:
+                data, c_usd = ChannelRead(summary="نمونه", topics=["خبر"], usable=True), 0.0
+            else:
+                r = get_llm(get_settings().llm_fast_model).generate_json(system, user, ChannelRead)
+                data, c_usd = r.data, (r.cost_usd or 0.0)
+            with get_session() as db:
+                c = db.get(ResearchChannel, cid)
+                c.analysis, c.status, c.analyzed_at = data.model_dump(), "analyzed", _now()
+                c.cost_usd = (c.cost_usd or 0) + c_usd
+                db.commit()
+            cost += c_usd
+            done += 1
+        except Exception as e:  # noqa: BLE001
+            log.warning("تحلیل @%s ناموفق: %s", u, e)
+            with get_session() as db:
+                c = db.get(ResearchChannel, cid)
+                c.status, c.error = "error", ("analysis: " + str(e))[:300]
+                db.commit()
+    return {"analyzed": done, "cost_usd": round(cost, 4)}
+
+
+# ---------------- ۴. جمع‌بندی استان ----------------
+class Anchor(BaseModel):
+    anchor: str
+    why: str = ""
+    fits: list[str] = Field(default_factory=list, description="برای کدام گروه کالا/خریدار")
+    example_hook: str = Field(default="", description="یک نمونه جمله‌ی آگهی با این لنگر (کوتاه، به لحن مناسب)")
+
+
+class ProvinceProfile(BaseModel):
+    overview: str
+    languages: list[str] = Field(default_factory=list, description="زبان‌ها/گویش‌ها و کجا")
+    interests: list[str] = Field(default_factory=list)
+    concerns: list[str] = Field(default_factory=list, description="دغدغه‌ها و مشکلات پرتکرار")
+    anchors: list[Anchor] = Field(default_factory=list)
+    tone_advice: str = ""
+    city_notes: list[str] = Field(default_factory=list, description="تفاوت‌های مهم شهرها با هم")
+    avoid: list[str] = Field(default_factory=list, description="چه چیزهایی در آگهی نگوییم/نکنیم")
+
+
+def synthesize(province: str, mock: bool = False, extra: str = "") -> dict:
+    from app.brain.llm import get_llm
+    from app.config import get_settings
+    with get_session() as db:
+        rows = db.query(ResearchChannel).filter(ResearchChannel.province == province,
+                                                ResearchChannel.status == "analyzed").all()
+        items = [(c.username, c.city, c.members, c.metrics or {}, c.analysis or {}) for c in rows]
+    if not items:
+        raise ValueError("هنوز کانالی تحلیل نشده")
+    lines = []
+    for u, city, n, m, a in sorted(items, key=lambda x: -(x[2] or 0)):
+        if not a.get("usable", True):
+            continue
+        lines.append(f"@{u} ({city or '?'}، {n or 0} عضو، میانه‌ی بازدید {m.get('median_views') or '?'}): {a.get('summary', '')} | "
+                     f"موضوع: {'، '.join(a.get('topics', [])[:5])} | لحن: {a.get('tone', '')} | زبان: {a.get('language', '')} | "
+                     f"لنگرها: {'، '.join(a.get('local_anchors', [])[:6])} | پربازدید: {a.get('top_post_pattern', '')}")
+    system = ("تو استراتژیست بازاریابی محلی هستی. از تحلیل کانال‌های محلی یک استان، پروفایل مخاطب آن استان را بساز "
+              "برای فروشگاه «کاروان صنعت» (ابزار و کالای صنعتی، کشاورزی، ساختمانی). هدف: آگهی‌ای که به جای معرفی خشک کالا، "
+              "از لنگرهای ذهنی همین مردم استفاده کند (یک ابزار، یک روش، یک مناسبت یا جشنواره‌ی کوچک، دغدغه‌ی فصلی، زبان بومی). "
+              "مشخص و قابل اجرا بنویس و فقط به داده‌ها تکیه کن. خروجی فقط JSON.")
+    user = f"استان: {province}\n{extra}\nکانال‌ها:\n" + "\n".join(lines[:80]) + f"\n\nاسکیما: {ProvinceProfile.model_json_schema()}"
+    if mock:
+        prof, c_usd = ProvinceProfile(overview="نمونه"), 0.0
+    else:
+        r = get_llm(get_settings().llm_fast_model).generate_json(system, user, ProvinceProfile)
+        prof, c_usd = r.data, (r.cost_usd or 0.0)
+    with get_session() as db:
+        p = db.get(ResearchProfile, province) or ResearchProfile(province=province)
+        p.data, p.channels, p.updated_at = prof.model_dump(), len(lines), _now()
+        p.cost_usd = c_usd + sum((c.cost_usd or 0) for c in db.query(ResearchChannel).filter(ResearchChannel.province == province))
+        db.merge(p)
+        db.commit()
+    return {"province": province, "channels": len(lines), "profile": prof.model_dump(), "cost_usd": round(c_usd, 4)}
+
+
+def status(province: str) -> dict:
+    from collections import Counter
+    with get_session() as db:
+        rows = db.query(ResearchChannel).filter(ResearchChannel.province == province).all()
+        prof = db.get(ResearchProfile, province)
+        return {"province": province, "by_status": dict(Counter(c.status for c in rows)),
+                "kinds": dict(Counter(c.kind for c in rows)), "total": len(rows),
+                "cost_usd": round(sum(c.cost_usd or 0 for c in rows), 4),
+                "profile_at": prof.updated_at.isoformat() if prof and prof.updated_at else None}
+
+
+def channels(province: str) -> list[dict]:
+    with get_session() as db:
+        rows = db.query(ResearchChannel).filter(ResearchChannel.province == province).order_by(ResearchChannel.members.desc().nullslast()).all()
+        return [{"u": c.username, "kind": c.kind, "city": c.city, "title": c.title, "members": c.members, "status": c.status,
+                 "median_views": (c.metrics or {}).get("median_views"), "ads_per_day": (c.metrics or {}).get("ads_per_day"),
+                 "posts_per_day": (c.metrics or {}).get("posts_per_day"), "analysis": c.analysis, "error": c.error} for c in rows]
+
+
+def profile(province: str) -> dict | None:
+    with get_session() as db:
+        p = db.get(ResearchProfile, province)
+        return {"province": p.province, "data": p.data, "channels": p.channels, "cost_usd": p.cost_usd,
+                "updated_at": p.updated_at.isoformat() if p.updated_at else None} if p else None
+
+
+def run(province: str, budget_sec: int = 600, mock: bool = False) -> dict:
+    deadline = time.monotonic() + budget_sec
+    out = {"measure": measure(province, deadline - budget_sec * 0.4)}
+    out["analyze"] = analyze(province, deadline, mock=mock)
+    return out

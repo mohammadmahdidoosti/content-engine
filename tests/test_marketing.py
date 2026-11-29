@@ -533,3 +533,34 @@ def test_backtest_engine(monkeypatch):
     rnd = bt.run({}, cells, k=2, min_orders=5)
     assert rnd["capture"] < 0.5 and r["months"][0]["month"] == "1405-03"
     assert bt._jm("2026-06-14T10:00:00") == "1405-03"
+
+
+def test_research_profile_flow(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/r.db")
+    from app.config import get_settings
+    from app.db import session as sess
+    get_settings.cache_clear() if hasattr(get_settings, "cache_clear") else None
+    for attr in ("_engine", "_Session", "_session_factory"):
+        if hasattr(sess, attr):
+            monkeypatch.setattr(sess, attr, None)
+    if hasattr(sess.get_engine, "cache_clear"):
+        sess.get_engine.cache_clear()
+    sess.init_db()
+    from datetime import datetime, timezone, timedelta
+    from app.research import profile as rp
+    from app.channels import telegram
+    now = datetime.now(timezone.utc)
+    fake = {"post_list": [{"views": 1000 + i * 10, "ts": now - timedelta(days=3, hours=i), "text": f"خبر شهر {i} برداشت سیب", "reactions": 1}
+                          for i in range(25)], "members": 5000, "title": "اخبار نقده", "description": "کانال خبری", "min_post_id": None}
+    monkeypatch.setattr(telegram, "fetch_telegram", lambda u, timeout=30, before=None: fake)
+    r = rp.add("آذربایجان غربی", [{"u": "naqadeh_news", "n": 5000, "kind": "channel", "t": "اخبار نقده", "city": "نقده", "q": ["نقده"]},
+                                  {"u": "naqadeh_group", "n": 900, "kind": "group", "t": "گپ نقده", "q": ["نقده"]}])
+    assert r["added"] == 2
+    out = rp.run("آذربایجان غربی", 30, mock=True)
+    assert out["measure"]["measured"] == 1 and out["analyze"]["analyzed"] == 1
+    st = rp.status("آذربایجان غربی")
+    assert st["by_status"] == {"analyzed": 1, "skip": 1}
+    s = rp.synthesize("آذربایجان غربی", mock=True)
+    assert s["channels"] == 1 and rp.profile("آذربایجان غربی")["data"]["overview"] == "نمونه"
+    ch = rp.channels("آذربایجان غربی")
+    assert ch[0]["u"] == "naqadeh_news" and ch[0]["median_views"]

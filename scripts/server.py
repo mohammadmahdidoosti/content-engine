@@ -339,6 +339,36 @@ def api_history(req, m):
     return summary()
 
 
+def _rp():
+    from app.research import profile
+    return profile
+
+
+def api_research_get(req, m):
+    pv = (req.q("p") or "").strip()
+    if not pv:
+        raise HttpError(400, "استان؟")
+    rp = _rp()
+    return {**rp.status(pv), "channels": rp.channels(pv), "profile": rp.profile(pv)}
+
+
+def api_research_add(req, m):
+    b = req.body()
+    return _rp().add(str(b.get("province") or "")[:60], b.get("rows") or [])
+
+
+def api_research_run(req, m):
+    b = req.body()
+    pv, budget = str(b.get("province") or "")[:60], max(60, min(1800, int(b.get("budget") or 600)))
+    _bg(lambda: _rp().run(pv, budget, mock=MOCK))
+    return {"started": True, "province": pv, "budget": budget}
+
+
+def api_research_synth(req, m):
+    b = req.body()
+    return _val(_rp().synthesize, str(b.get("province") or "")[:60], MOCK, str(b.get("extra") or "")[:2000])
+
+
 def api_backtest(req, m):
     """بک‌تست انتخاب «کالا × استان» روی سفارش‌های گذشته؛ w=season:1,history:1,... برای حالت دستی."""
     from app.plan import backtest
@@ -1149,7 +1179,8 @@ ROUTES = [
     ("POST", r"/api/settings/margins", api_margins),
     ("POST", r"/api/assistant/ask", api_assistant_ask), ("GET", r"/api/assistant", api_assistant_stats),
     ("POST", r"/api/bots/setup", api_bots_setup),
-    ("GET", r"/api/history", api_history), ("GET", r"/api/backtest", api_backtest), ("POST", r"/api/history/run", api_history_run),
+    ("GET", r"/api/history", api_history), ("GET", r"/api/backtest", api_backtest), ("GET", r"/api/research", api_research_get), ("POST", r"/api/research/add", api_research_add),
+    ("POST", r"/api/research/run", api_research_run), ("POST", r"/api/research/synthesize", api_research_synth), ("POST", r"/api/history/run", api_history_run),
     ("GET", r"/api/pricing", api_pricing_status), ("POST", r"/api/pricing/run", api_pricing_run),
     ("GET", r"/api/pricing/todo", api_pricing_todo),
     ("GET", r"/api/offline", api_offline), ("POST", r"/api/offline/import", api_offline_import),

@@ -343,6 +343,11 @@ def run(province: str, budget_sec: int = 600, mock: bool = False, min_members: i
     min_members پایین‌تر برای کانال‌های شهرهای کوچک که عضو کم ولی بازدید واقعی دارند."""
     deadline = time.monotonic() + budget_sec
     out = {"measured": 0, "analyzed": 0, "cost_usd": 0.0}
+    with get_session() as db:          # کانال‌هایی که فقط مرحله‌ی تحلیل‌شان خطا داده (مثلاً سقف کلید مدل) دوباره در صف
+        for c in db.query(ResearchChannel).filter(ResearchChannel.province == province, ResearchChannel.status == "error"):
+            if (c.error or "").startswith("analysis") and c.posts:
+                c.status, c.error = "measured", None
+        db.commit()
     while time.monotonic() < deadline:
         m = measure(province, deadline, min_members=min_members, limit=40)
         a = analyze(province, deadline, limit=48, mock=mock)

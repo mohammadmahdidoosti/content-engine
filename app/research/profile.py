@@ -25,7 +25,7 @@ from app.db.session import get_session
 
 log = logging.getLogger("research")
 MEASURE_WORKERS = 5     # خواندن هم‌زمان صفحه‌های t.me/s
-ANALYZE_WORKERS = 8     # فراخوانی هم‌زمان مدل
+ANALYZE_WORKERS = 16    # فراخوانی هم‌زمان مدل
 
 
 PLATFORMS = ("telegram", "eitaa", "rubika", "bale")

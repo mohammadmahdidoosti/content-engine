@@ -114,6 +114,7 @@ def fetch_telegram(username: str, timeout: float = 30, before: int | None = None
         "post_list": posts,
         "mentions": extract_mentions(t, username), "texts": [re.sub(r"\s+", " ", x).strip()[:400] for x in clean],
         "min_post_id": min(ids) if ids else None,
+        "max_post_id": max(ids) if ids else None,
         "title": html.unescape(re.sub(r"<[^>]+>", "", title.group(1))).strip() if title else None,
         "description": html.unescape(re.sub(r"<[^>]+>", " ", desc.group(1))).strip()[:500] if desc else None,
         "members": members, "views": views, "dates": dates, "posts": len(clean), "ads": ads,

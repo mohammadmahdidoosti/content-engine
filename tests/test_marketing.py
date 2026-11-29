@@ -611,3 +611,27 @@ def test_research_ingest_other_platform(tmp_path, monkeypatch):
     ch = {(c["platform"], c["u"]): c for c in rp.channels("آذربایجان غربی")}
     assert ("telegram", "ghoturnews") in ch and ch[("eitaa", "ghoturnews")]["status"] == "measured"
     assert ch[("eitaa", "ghoturnews")]["median_views"]
+
+
+def test_research_quality_measures():
+    from app.research import quality as Q
+
+    class C:
+        def __init__(self, u, city, posts, metrics, members=1000):
+            self.username, self.city, self.posts, self.metrics, self.members = u, city, posts, metrics, members
+    farm = [{"t": "برداشت سیب در باغ‌های نقده", "ts": "2026-10-01T10:00:00+00:00"}] * 60 + [{"t": "خبر", "ts": "2026-05-01T10:00:00+00:00"}] * 40
+    border = [{"t": "صف کامیون‌ها در گمرک بازرگان"}] * 50 + [{"t": "خبر"}] * 50
+    a = C("a", "نقده", farm, {"buyer": {"کشاورز": 0.6}, "median_views": 800, "view_rate": 0.4, "last_post_days": 1, "expected_ad_views": 600})
+    b = C("b", "ماکو", border, {"buyer": {"کشاورز": 0.0}, "median_views": 500, "view_rate": 0.5, "last_post_days": 2, "expected_ad_views": 400})
+    fake = C("f", "ماکو", border, {"buyer": {}, "median_views": 5000, "view_rate": 3.0, "views_cv": 0.02, "last_post_days": 1, "expected_ad_views": 4000}, members=1500)
+    e = Q.city_economy([a, b])
+    assert e["نقده"]["lead"][0] == "کشاورز" and e["ماکو"]["lead"][0] == "مرز_و_بار"
+    assert Q.quality(fake)["suspect"] and not Q.quality(a)["suspect"]
+    r = Q.reach([a, b, fake])
+    assert r["ماکو"]["channels"] == 1 and r["نقده"]["reach_est"] == 800
+    assert Q.dialect(C("k", "سلماس", [], {})) == "کرمانجی" and Q.dialect(C("k", "بوکان", [], {})) == "سورانی"
+    assert Q.dialect(C("k", "بوکان", [{"t": "ez li vir im, tu çawa yî"}] * 3, {})) == "کرمانجی"
+    cov = Q.coverage([a])
+    assert cov[7] == 60 and cov[2] == 40 and cov[1] == 0
+    assert Q.confidence({"posts": 50, "channels": 2, "measured": 40, "top_channel_share": 0.8}) == "کم"
+    assert Q.confidence({"posts": 200, "channels": 10, "measured": 100, "top_channel_share": 0.2}) == "خوب"

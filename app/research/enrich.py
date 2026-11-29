@@ -19,6 +19,7 @@ from statistics import median
 from pydantic import BaseModel, Field
 
 from app.db.session import get_session
+from app.research import quality as Q
 from app.research.profile import ResearchChannel, ResearchProfile, _now
 
 log = logging.getLogger("research.enrich")
@@ -191,6 +192,54 @@ def _lift(flags: list[bool]) -> float | None:
     """سهم پست‌ها در ربع پربازدید هر کانال، نسبت به ۲۵٪ مورد انتظار. ۱ = معمولی، ۱.۴ = ۴۰٪ بیشتر از انتظار در پربازدیدها."""
     return round((sum(flags) / len(flags)) / 0.25, 2) if len(flags) >= 10 else None
 
+def deepen_year(province: str, deadline: float, top: int = 25, points: int = 12) -> dict:
+    """برای پربازدیدترین کانال‌های بومی: یک صفحه از هر ماهِ ۱۲ ماه گذشته (با پرش روی شماره‌ی پست)،
+    تا لنگرهای فصلی (سمپاشی بهار، آبیاری تابستان، برداشت پاییز) هم از داده دربیاید، نه فقط ماه‌های اخیر."""
+    from app.channels.telegram import fetch_telegram
+    with get_session() as db:
+        rows = [c for c in db.query(ResearchChannel).filter(ResearchChannel.province == province, ResearchChannel.status == "analyzed")
+                if ((c.analysis or {}).get("geo") or {}).get("scope") in LOCAL and not (c.metrics or {}).get("year")
+                and (c.platform or "telegram") == "telegram"]
+        rows.sort(key=lambda c: -((c.metrics or {}).get("median_views") or 0))
+        todo = [(c.id, c.username) for c in rows[:top]]
+
+    def one(cid, u):
+        if time.monotonic() > deadline:
+            return 0
+        got = []
+        try:
+            d = fetch_telegram(u)
+            hi, lo = d.get("max_post_id"), d.get("min_post_id")
+            ts = [p["ts"] for p in d["post_list"] if p.get("ts")]
+            if not hi or not lo or len(ts) < 2 or hi == lo:
+                raise ValueError("شماره‌ی پست نامعلوم")
+            per_day = (hi - lo) / max((max(ts) - min(ts)).total_seconds() / 86400, 0.05)
+            step = max(20, int(per_day * 30))
+            for k in range(1, points + 1):
+                before = hi - k * step
+                if before <= 1 or time.monotonic() > deadline:
+                    break
+                got += fetch_telegram(u, before=before)["post_list"]
+                time.sleep(0.4)
+        except Exception as e:  # noqa: BLE001
+            log.info("year @%s: %s", u, e)
+        add = [{"t": re.sub(r"\s+", " ", p.get("text") or "").strip()[:400], "v": p.get("views"),
+                "ts": p["ts"].isoformat() if p.get("ts") else None} for p in got if p.get("text")]
+        with get_session() as db:
+            c = db.get(ResearchChannel, cid)
+            seen = {(p.get("ts"), (p.get("t") or "")[:40]) for p in (c.posts or [])}
+            merged = sorted([p for p in add if (p["ts"], p["t"][:40]) not in seen] + list(c.posts or []), key=lambda p: p.get("ts") or "")
+            c.posts = merged[-480:]
+            c.metrics = {**(c.metrics or {}), "year": True,
+                         "oldest": min((p["ts"] for p in c.posts if p.get("ts")), default=None)}
+            db.commit()
+        return 1
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        n = sum(ex.map(lambda x: one(*x), todo))
+    return {"deepened": n}
+
+
 # ---------------- اندازه‌گیری بدون مدل ----------------
 def measure_text(province: str) -> dict:
     from app.channels.metrics import classify_post
@@ -286,7 +335,11 @@ def _evidence(anchor: Anchor2, chans: list[ResearchChannel]) -> dict:
                     except Exception:  # noqa: BLE001
                         pass
     hits.sort(reverse=True)
-    return {"posts": len(hits), "channels": len(chs), "view_lift": _lift(lifts),
+    per = Counter(u for _, u, _ in hits)
+    ev = {"measured": len(lifts), "top_channel_share": round(per.most_common(1)[0][1] / len(hits), 2) if hits else None}
+    from app.research.quality import confidence
+    return {**ev, "confidence": confidence({**ev, "posts": len(hits), "channels": len(chs)}),
+            "posts": len(hits), "channels": len(chs), "view_lift": _lift(lifts),
             "examples": [{"u": u, "t": t} for _, u, t in hits[:2]], "months": dict(months)}
 
 
@@ -334,10 +387,20 @@ def synthesize_v2(province: str, mock: bool = False) -> dict:
         lines = []
         for c in chans[:110]:
             a, m = c.analysis or {}, c.metrics or {}
-            lines.append(f"@{c.username} ({c.city or '?'}، بازدید {m.get('median_views') or '?'}، کردی {int(100 * (m.get('lang') or {}).get('ku', 0))}٪، "
+            dl = Q.dialect(c) if name == "کردی‌زبان" else None
+            lines.append(f"@{c.username} ({c.city or '?'}{'، ' + dl if dl else ''}، بازدید {m.get('median_views') or '?'}، کردی {int(100 * (m.get('lang') or {}).get('ku', 0))}٪، "
                          f"ترکی {int(100 * (m.get('lang') or {}).get('az', 0))}٪): {a.get('summary', '')} | موضوع: {'، '.join(a.get('topics', [])[:5])} | "
                          f"لنگرها: {'، '.join(a.get('local_anchors', [])[:6])} | پربازدید: {a.get('top_post_pattern', '')}")
-        user = f"استان: {province} | گروه: {name} ({len(chans)} کانال بومی)\nکانال‌ها:\n" + "\n".join(lines) + f"\n\nاسکیما: {SegmentProfile.model_json_schema()}"
+        extra = ""
+        if name == "کردی‌زبان":
+            dc = Counter(Q.dialect(c) or "نامعلوم" for c in chans)
+            extra = (f"\nگویش: {dict(dc)}. کردهای شمال استان (ارومیه، سلماس، خوی، ماکو، شوط، چالدران) کرمانجی و جنوب (مهاباد، بوکان، سردشت، "
+                     "پیرانشهر، اشنویه) سورانی حرف می‌زنند؛ توصیه‌ی زبان را برای هر دو جدا بنویس و واژه‌ی سورانی را برای کرمانجی پیشنهاد نکن.")
+        econ = Q.city_economy(chans)
+        if econ:
+            extra += "\nاقتصاد شهرها از سهم واقعی پست‌ها (چند برابر میانگین استان): " + " | ".join(
+                f"{ct}: {'، '.join(v['lead']) or 'معمولی'}" for ct, v in list(econ.items())[:14])
+        user = f"استان: {province} | گروه: {name} ({len(chans)} کانال بومی){extra}\nکانال‌ها:\n" + "\n".join(lines) + f"\n\nاسکیما: {SegmentProfile.model_json_schema()}"
         if mock:
             prof, c_usd = SegmentProfile(overview="نمونه", anchors=[Anchor2(anchor="فصل برداشت", keywords=["برداشت"])]), 0.0
         else:
@@ -350,16 +413,34 @@ def synthesize_v2(province: str, mock: bool = False) -> dict:
         best = {}
         for k in BUYER_RX:
             sc = sorted(chans, key=lambda c: (-((c.metrics or {}).get("buyer") or {}).get(k, 0), -((c.metrics or {}).get("median_views") or 0)))
-            best[k] = [{"u": c.username, "platform": c.platform or "telegram", "city": c.city, "share": ((c.metrics or {}).get("buyer") or {}).get(k, 0),
-                        "median_views": (c.metrics or {}).get("median_views"), "members": c.members}
-                       for c in sc if fit_from_share(((c.metrics or {}).get("buyer") or {}).get(k, 0)) >= 2][:12]
+            best[k] = []
+            for c in sc:
+                if fit_from_share(((c.metrics or {}).get("buyer") or {}).get(k, 0)) < 2:
+                    continue
+                q = Q.quality(c)
+                if q["suspect"] or (q["last_post_days"] or 0) > 30:
+                    continue
+                best[k].append({"u": c.username, "platform": c.platform or "telegram", "city": c.city,
+                                "share": ((c.metrics or {}).get("buyer") or {}).get(k, 0), "median_views": (c.metrics or {}).get("median_views"),
+                                "members": c.members, "quality": q["score"], "ad_view_ratio": q["ad_view_ratio"], "ads_per_day": q["ads_per_day"],
+                                "flags": q["flags"][:2]})
+                if len(best[k]) >= 12:
+                    break
         d["best_channels"] = best
         d["channels"] = len(chans)
         d["cities"] = dict(Counter(c.city or "?" for c in chans).most_common(12))
+        if name == "کردی‌زبان":
+            d["dialects"] = dict(Counter(Q.dialect(c) or "نامعلوم" for c in chans))
         out[name] = d
     data = {"version": 2, "segments": out, "hour_lift": tm["hour_lift"], "competitors": tm["competitors"],
             "outside": {k: sorted(v, key=lambda x: -(x["members"] or 0)) for k, v in outside.items()},
             "demand": _demand(province), "local_channels": len(local),
+            "city_economy": Q.city_economy(local), "reach": Q.reach(local), "coverage": Q.coverage(local),
+            "quality": {"suspect": sorted(({"u": c.username, "platform": c.platform or "telegram", "city": c.city, "members": c.members,
+                                            "median_views": (c.metrics or {}).get("median_views"), "flags": Q.quality(c)["flags"]}
+                                           for c in local if Q.quality(c)["suspect"]), key=lambda x: -(x["members"] or 0)),
+                        "inactive": sum(1 for c in local if ((c.metrics or {}).get("last_post_days") or 0) > 30),
+                        "platforms": dict(Counter(c.platform or "telegram" for c in local))},
             "deep_channels": sum(1 for c in rows if (c.metrics or {}).get("deep"))}
     with get_session() as db:
         p = db.get(ResearchProfile, province) or ResearchProfile(province=province)
@@ -381,5 +462,6 @@ def run_all(province: str, budget_sec: int = 1500, mock: bool = False) -> dict:
     deadline = time.monotonic() + budget_sec
     out = {"geo": geo_tag(province, deadline, mock=mock)}
     out["deepen"] = deepen(province, deadline - 240) if not mock else {"deepened": 0}
+    out["year"] = deepen_year(province, deadline - 200) if not mock else {"deepened": 0}
     out["synth"] = synthesize_v2(province, mock=mock)
     return out

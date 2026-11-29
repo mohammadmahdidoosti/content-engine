@@ -286,6 +286,7 @@ async function research(){
 }
 
 const PFURL = {telegram: "https://t.me/", eitaa: "https://eitaa.com/", rubika: "https://rubika.ir/", bale: "https://ble.ir/"};
+const ECON_N = {کشاورز: "کشاورزی", کارگاه_صنعتی: "صنعت", ساختمان_پیمانکار: "ساختمان", تعمیرکار_فنی: "تعمیر/فنی", مرز_و_بار: "مرز و بار", کارجو: "کار"};
 const PFNAME = {telegram: "", eitaa: "ایتا", rubika: "روبیکا", bale: "بله"};
 const chLink = c => `<a href="${PFURL[c.platform || "telegram"] || PFURL.telegram}${esc(c.u)}" target="_blank" rel="noopener">@${esc(c.u)}</a>${PFNAME[c.platform || "telegram"] ? ` <span class="badge">${PFNAME[c.platform]}</span>` : ""}`;
 let RSEG = "", RB2 = "کشاورز";
@@ -298,6 +299,8 @@ function researchV2(pick, nav, d){
   const ev = e => !e || !e.posts ? '<div class="small muted">شاهدی در پست‌ها پیدا نشد (برداشت مدل است؛ با احتیاط)</div>'
     : `<div class="small"><b>${fa(e.posts)}</b> پست در <b>${fa(e.channels)}</b> کانال · ${e.view_lift ? `شانس پربازدید شدن <b style="color:${e.view_lift >= 1.15 ? "var(--ok,#2e7d32)" : e.view_lift <= 0.85 ? "var(--bad,#c62828)" : "inherit"}">×${fa(e.view_lift)}</b>` : "بازدید: داده کم"}
        ${Object.keys(e.months || {}).length ? " · ماه‌ها: " + Object.entries(e.months).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([m, n]) => MN[m - 1] + " " + fa(n)).join("، ") : ""}</div>
+       <span class="badge" style="background:${{"خوب": "#2e7d3222", "متوسط": "#f9a82522", "کم": "#c6282822"}[e.confidence] || "transparent"}">اعتبار: ${esc(e.confidence || "؟")}</span>
+       ${e.top_channel_share > 0.5 ? `<span class="small muted"> · بیشترش از یک کانال</span>` : ""}
        ${(e.examples || []).map(x => `<div class="small muted" style="margin-top:3px">@${esc(x.u)}: ${esc(x.t)}</div>`).join("")}`;
   const anchors = (sg.anchors || []).map(a => `<div class="card" style="margin:0"><div class="pad">
       <b>${esc(a.anchor)}</b> ${a.season ? `<span class="badge">${esc(a.season)}</span>` : ""}
@@ -321,7 +324,7 @@ function researchV2(pick, nav, d){
       <span class="small muted" style="margin-right:auto">به‌روز ${ago(d.profile.updated_at)}</span></div></div>
     <div class="card"><header>پروفایل مخاطب ${esc(RSEG)} در ${esc(pick)}</header><div class="pad">${md(sg.overview || "")}
       <div class="grid2" style="margin-top:8px"><div><h4>زبان</h4>${esc(sg.language_advice || "")}<h4>لحن</h4>${esc(sg.tone_advice || "")}</div>
-        <div><h4>شهرها در این گروه</h4><div class="chips">${Object.entries(sg.cities || {}).map(([c, n]) => `<span class="chip">${esc(c)} ${fa(n)}</span>`).join("")}</div></div></div>
+        <div>${sg.dialects ? `<h4>گویش</h4><div class="chips">${Object.entries(sg.dialects).map(([k, n]) => `<span class="chip">${esc(k)} ${fa(n)}</span>`).join("")}</div>` : ""}<h4>شهرها در این گروه</h4><div class="chips">${Object.entries(sg.cities || {}).map(([c, n]) => `<span class="chip">${esc(c)} ${fa(n)}</span>`).join("")}</div></div></div>
       <div class="grid2"><div><h4>علاقه‌ها</h4><div class="chips">${(sg.interests || []).map(x => `<span class="chip">${esc(x)}</span>`).join("")}</div></div>
         <div><h4>دغدغه‌ها</h4><div class="chips">${(sg.concerns || []).map(x => `<span class="chip">${esc(x)}</span>`).join("")}</div></div></div>
       <div class="grid2"><div><h4>فرضیه‌های قابل آزمایش</h4>${li(sg.hypotheses)}</div><div><h4>چه کار نکنیم</h4>${li(sg.avoid)}</div></div>
@@ -329,8 +332,9 @@ function researchV2(pick, nav, d){
     <div class="card"><header>لنگرها <span class="small muted">زیر هر لنگر: شاهد از پست‌ها. «شانس پربازدید شدن» ×۱ یعنی معمولی؛ بالای ×۱٫۱۵ یعنی این موضوع واقعاً بیشتر دیده می‌شود</span></header><div class="pad grid2">${anchors || "—"}</div></div>
     <div class="card"><header>بهترین کانال‌ها برای هر گروه خریدار <span class="small muted">بر اساس سهم واقعی پست‌های مرتبط (نه حدس مدل)</span></header>
       <div class="pad chips">${Object.entries(BUYERS).map(([k, v]) => `<button class="chip ${RB2 === k ? "on" : ""}" data-b2="${k}">${v} (${fa(((sg.best_channels || {})[k] || []).length)})</button>`).join("")}</div>
-      <div style="overflow:auto"><table><tr><th>کانال</th><th>شهر</th><th>سهم پست‌های مرتبط</th><th>بازدید معمول</th><th>عضو</th></tr>
-      ${best.map(c => `<tr><td>${chLink(c)}</td><td>${esc(c.city || "–")}</td><td>${fa(Math.round(c.share * 100))}٪</td><td>${fa(c.median_views)}</td><td>${fa(c.members)}</td></tr>`).join("") || '<tr><td colspan="5" class="muted">کانالی با سهم کافی پیدا نشد</td></tr>'}</table></div></div>
+      <div style="overflow:auto"><table><tr><th>کانال</th><th>شهر</th><th>سهم پست‌های مرتبط</th><th>بازدید معمول</th><th>عضو</th><th>کیفیت برای آگهی</th><th>بازدید آگهی/پست عادی</th></tr>
+      ${best.map(c => `<tr><td>${chLink(c)}</td><td>${esc(c.city || "–")}</td><td>${fa(Math.round(c.share * 100))}٪</td><td>${fa(c.median_views)}</td><td>${fa(c.members)}</td>
+        <td title="${esc((c.flags || []).join(" · "))}">${c.quality != null ? fa(Math.round(c.quality)) : "–"}${(c.flags || []).length ? " ⚠" : ""}</td><td>${c.ad_view_ratio != null ? fa(Math.round(c.ad_view_ratio * 100)) + "٪" : "–"}</td></tr>`).join("") || '<tr><td colspan="7" class="muted">کانالی با سهم کافی پیدا نشد</td></tr>'}</table></div></div>
     <div class="grid2">
       <div class="card"><header>ساعت انتشار و بازدید <span class="small muted">چند برابرِ انتظار، پست‌های این ساعت جزو ربع پربازدید کانال‌اند (۱ = معمولی، به وقت تهران)</span></header>
         <div class="pad" style="display:flex;align-items:flex-end;gap:4px;height:110px">${hours || '<span class="muted">داده کافی نیست</span>'}</div></div>
@@ -340,6 +344,23 @@ function researchV2(pick, nav, d){
     <div class="card"><header>رقبا و آگهی‌دهنده‌های ابزار، پمپ، کشاورزی و ساختمان در این کانال‌ها</header>
       <div style="overflow:auto;max-height:420px"><table><tr><th>آگهی‌دهنده</th><th>کانال‌ها</th><th>آگهی</th><th>نمونه</th></tr>
       ${(pr.competitors || []).map(c => `<tr><td><a href="https://t.me/${esc(c.handle)}" target="_blank" rel="noopener">@${esc(c.handle)}</a></td><td>${fa(c.channels)}</td><td>${fa(c.ads)}</td><td class="small muted">${esc(c.sample)}</td></tr>`).join("") || '<tr><td class="muted">—</td></tr>'}</table></div></div>
+    <div class="grid2">
+      <div class="card"><header>اقتصاد شهرها <span class="small muted">از سهم واقعی پست‌های کانال‌های هر شهر؛ عدد = چند برابر میانگین استان</span></header>
+        <div style="overflow:auto;max-height:420px"><table><tr><th>شهر</th><th>غالب</th>${Object.values(ECON_N).filter(x => x !== "کار").map(x => `<th>${x}</th>`).join("")}<th>پست</th></tr>
+        ${Object.entries(pr.city_economy || {}).map(([c, v]) => `<tr><td>${esc(c)}</td><td><b>${(v.lead || []).map(k => ECON_N[k] || k).join("، ") || "—"}</b></td>
+          ${Object.keys(ECON_N).filter(k => k !== "کارجو").map(k => `<td style="${(v.rel || {})[k] >= 1.25 ? "font-weight:700;color:var(--accent)" : ""}">×${fa((v.rel || {})[k] ?? 0)}</td>`).join("")}<td>${fa(v.posts)}</td></tr>`).join("") || '<tr><td class="muted">—</td></tr>'}</table></div></div>
+      <div class="card"><header>مخاطب تخمینی هر شهر <span class="small muted">بازدید کانال‌های فعال و سالم با کسر هم‌پوشانی (تخمین)</span></header>
+        <div style="overflow:auto;max-height:420px"><table><tr><th>شهر</th><th>کانال سالم</th><th>جمع بازدید</th><th>مخاطب تخمینی</th></tr>
+        ${Object.entries(pr.reach || {}).map(([c, v]) => `<tr><td>${esc(c)}</td><td>${fa(v.channels)}</td><td>${fa(v.views_sum)}</td><td><b>${fa(v.reach_est)}</b></td></tr>`).join("") || '<tr><td class="muted">—</td></tr>'}</table></div></div>
+    </div>
+    <div class="grid2">
+      <div class="card"><header>پوشش ماه‌های سال <span class="small muted">پست‌های خوانده‌شده در هر ماه؛ لنگر فصلی ماهی که داده ندارد قابل اعتماد نیست</span></header>
+        <div class="pad" style="display:flex;align-items:flex-end;gap:6px;height:110px">${(() => { const cv = pr.coverage || {}, mx = Math.max(1, ...Object.values(cv)); return Object.entries(cv).map(([m, n]) => `<div title="${MN[m - 1]}: ${fa(n)} پست" style="display:flex;flex-direction:column;align-items:center;gap:2px;flex:1"><div style="width:100%;height:${Math.round(70 * n / mx)}px;background:${n < 100 ? "#c62828" : "var(--accent)"};border-radius:3px"></div><span class="small">${MN[m - 1].slice(0, 3)}</span></div>`).join(""); })()}</div></div>
+      <div class="card"><header>کانال‌های مشکوک <span class="small muted">بازدید یا عضو احتمالاً خریدنی؛ در «بهترین کانال‌ها» حساب نمی‌شوند</span></header>
+        <div class="pad small">${fa(((pr.quality || {}).suspect || []).length)} مشکوک · ${fa((pr.quality || {}).inactive)} کانال بیش از ۳۰ روز بی‌پست
+          · پلتفرم‌ها: ${Object.entries((pr.quality || {}).platforms || {}).map(([k, n]) => `${PFNAME[k] || "تلگرام"} ${fa(n)}`).join("، ")}</div>
+        <div style="overflow:auto;max-height:300px"><table>${((pr.quality || {}).suspect || []).map(c => `<tr><td>${chLink(c)}</td><td>${esc(c.city || "")}</td><td>${fa(c.members)} عضو / ${fa(c.median_views)} بازدید</td><td class="small muted">${esc((c.flags || []).join(" · "))}</td></tr>`).join("")}</table></div></div>
+    </div>
     <div class="card"><header>سبد جدا: کانال‌های بیرون از استان <span class="small muted">نگه داشته شده برای بعد</span></header>
       <div class="pad">${outside.map(([k, v]) => `<details><summary><b>${esc(k)}</b> · ${fa(v.length)} کانال</summary><div style="overflow:auto"><table>
         ${v.map(c => `<tr><td>${chLink(c)}</td><td class="small">${esc(c.place || "")}</td><td>${fa(c.members)}</td><td>${fa(c.median_views)}</td><td class="small muted">${esc(c.summary)}</td></tr>`).join("")}</table></div></details>`).join("") || "—"}</div></div>

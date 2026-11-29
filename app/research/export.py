@@ -51,7 +51,12 @@ def table(province: str, name: str) -> bytes:
     with get_session() as db:
         p = db.get(ResearchProfile, province)
         data = (p.data if p else None) or {}
-        updated = p.updated_at.isoformat()[:16] if p and p.updated_at else ""
+        updated = ""
+        if p and p.updated_at:
+            import jdatetime
+            from datetime import timedelta
+            j = jdatetime.datetime.fromgregorian(datetime=p.updated_at + timedelta(hours=3, minutes=30))
+            updated = "‏" + j.strftime("%Y/%m/%d %H:%M")      # با نشانه‌ی جهت تا شیت آن را عدد/تاریخ نخواند
         chans = db.query(ResearchChannel).filter(ResearchChannel.province == province).all() if name == "channels" else []
         db.expunge_all()
     if name == "channels":

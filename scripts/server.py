@@ -346,10 +346,10 @@ def _rp():
 
 def api_research_get(req, m):
     pv = (req.q("p") or "").strip()
-    if not pv:
-        raise HttpError(400, "استان؟")
     rp = _rp()
-    return {**rp.status(pv), "channels": rp.channels(pv), "profile": rp.profile(pv)}
+    if not pv:
+        return {"provinces": rp.provinces()}
+    return {**rp.status(pv), "channels": rp.channels(pv), "profile": rp.profile(pv), "stats": rp.province_stats(pv)}
 
 
 def api_research_add(req, m):

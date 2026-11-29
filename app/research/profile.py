@@ -300,3 +300,23 @@ def run(province: str, budget_sec: int = 600, mock: bool = False) -> dict:
         if not m["measured"] and not a["analyzed"]:
             break
     return out
+
+
+def province_stats(province: str) -> dict:
+    import json
+    from pathlib import Path
+    f = Path(__file__).resolve().parent.parent / "data" / "province_stats.json"
+    try:
+        return json.loads(f.read_text(encoding="utf-8")).get(province) or {}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def provinces() -> list[dict]:
+    from collections import Counter
+    with get_session() as db:
+        n = Counter(p for (p,) in db.query(ResearchChannel.province).all())
+        an = Counter(p for (p,) in db.query(ResearchChannel.province).filter(ResearchChannel.status == "analyzed").all())
+        prof = {p.province: p.updated_at for p in db.query(ResearchProfile).all()}
+    return [{"province": p, "channels": c, "analyzed": an.get(p, 0),
+             "profile_at": prof[p].isoformat() if prof.get(p) else None} for p, c in n.most_common()]

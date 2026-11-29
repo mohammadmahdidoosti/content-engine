@@ -153,7 +153,7 @@ details[open]>summary::before{content:"▾ "}
   <nav class="tabs" id="tabs">
     <a href="#home">خانه</a><a href="#plan">برنامه‌ی تبلیغ</a><a href="#campaigns">کمپین‌ها</a>
     <a href="#channels">کانال‌ها</a><a href="#calls">تماس‌ها</a><a href="#report">گزارش</a><a href="#map">نقشه</a>
-    <a href="#cities">شهرها</a><a href="#assistant">دستیار قیمت</a><a href="#studio">استودیو محتوا</a><a href="#projects">پروژه‌های جدا</a><a href="#settings">تنظیمات</a>
+    <a href="#cities">شهرها</a><a href="#assistant">دستیار قیمت</a><a href="#studio">استودیو محتوا</a><a href="#research">پژوهش استان‌ها</a><a href="#projects">پروژه‌های جدا</a><a href="#settings">تنظیمات</a>
   </nav>
   <main id="view"></main>
 </div>
@@ -213,8 +213,79 @@ $("#themeBtn").onclick = () => { const cur = document.documentElement.getAttribu
   const dark = cur === "dark" || (!cur && matchMedia("(prefers-color-scheme: dark)").matches);
   const t = dark ? "light" : "dark"; store.set("ce_theme", t); applyTheme(t); };
 
+// ---------------- پژوهش استان‌ها ----------------
+const BUYERS = {"کشاورز": "کشاورز و باغدار", "کارگاه_صنعتی": "کارگاه صنعتی", "ساختمان_پیمانکار": "ساختمان و پیمانکار", "تعمیرکار_فنی": "تعمیرکار و فنی", "کارجو": "کارجو (جذب نیرو)"};
+let RS = {q: "", lang: "", city: "", buyer: "کشاورز"};
+async function research(){
+  const pv = decodeURIComponent(location.hash.split("/")[1] || "");
+  const list = (await api("/api/research")).provinces || [];
+  const pick = pv || (list[0] && list[0].province);
+  const nav = `<div class="card"><div class="pad chips">${list.map(p => `<a class="chip ${p.province === pick ? "on" : ""}" href="#research/${encodeURIComponent(p.province)}">${esc(p.province)} · ${fa(p.analyzed)} کانال</a>`).join("") || '<span class="muted small">هنوز استانی پژوهش نشده.</span>'}</div></div>`;
+  if (!pick) { $("#view").innerHTML = nav; return; }
+  const d = await api("/api/research?p=" + encodeURIComponent(pick));
+  const st = d.stats || {}, pr = (d.profile || {}).data || {}, ch = d.channels || [];
+  const an = ch.filter(c => c.status === "analyzed");
+  const usable = an.filter(c => (c.analysis || {}).usable !== false);
+  const groups = ch.filter(c => c.kind === "group");
+  const langOf = c => ((c.analysis || {}).language || "").split(/[؛،,(]/)[0].trim();
+  const langs = [...new Set(an.map(langOf).filter(Boolean))];
+  const cities = [...new Set(ch.map(c => c.city).filter(Boolean))];
+  const best = key => usable.filter(c => ((c.analysis || {}).buyer_fit || {})[key] >= 2)
+    .sort((a, b) => (b.analysis.buyer_fit[key] - a.analysis.buyer_fit[key]) || ((b.median_views || 0) - (a.median_views || 0))).slice(0, 12);
+  const chRow = c => `<tr><td><a href="https://t.me/${esc(c.u)}" target="_blank" rel="noopener">@${esc(c.u)}</a><div class="small muted">${esc((c.title || "").slice(0, 40))}</div></td>
+    <td>${esc(c.city || "–")}</td><td>${fa(c.members)}</td><td>${fa(c.median_views)}</td><td class="small">${esc(langOf(c) || "–")}</td>
+    <td class="small">${esc(((c.analysis || {}).summary || c.error || "").slice(0, 150))}</td></tr>`;
+  const anchors = (pr.anchors || []).map(a => `<div class="card" style="margin:0"><div class="pad">
+      <b>${esc(a.anchor)}</b><div class="small muted" style="margin:4px 0">${esc(a.why || "")}</div>
+      ${(a.fits || []).length ? `<div class="chips" style="margin:6px 0">${a.fits.map(f => `<span class="chip">${esc(f)}</span>`).join("")}</div>` : ""}
+      ${a.example_hook ? `<div class="small" style="border-right:3px solid var(--accent);padding:4px 8px;background:var(--surface-2);border-radius:6px">«${esc(a.example_hook)}»</div>` : ""}</div></div>`).join("");
+  const ind = (st.industry || []).slice(0, 10);
+  $("#view").innerHTML = nav + `
+    <div class="stats">
+      <div class="stat"><b>${fa(st.urban_pop_1395)}</b><span>جمعیت شهری (۱۳۹۵) · ${fa((st.cities_10k || []).length)} شهر بالای ۱۰ هزار</span></div>
+      <div class="stat"><b>${fa(an.length)}</b><span>کانال تحلیل‌شده از ${fa(ch.length)} · ${fa(groups.length)} گروه</span></div>
+      <div class="stat"><b>${fa((st.industry_total || {}).workshops)}</b><span>کارگاه صنعتی ۱۰ نفر+ · ${fa((st.industry_total || {}).employees)} شاغل (۱۴۰۲)</span></div>
+      <div class="stat"><b>${fa((st.crop_area_ha || {}).cultivated)}</b><span>هکتار زیر کشت زراعی · ${fa(st.orchard_holdings_1403)} بهره‌برداری باغی</span></div>
+    </div>
+    <div class="card"><header>پروفایل مخاطب ${esc(pick)} <span class="small muted">${d.profile ? "به‌روز " + ago(d.profile.updated_at) + " · هزینه‌ی کل " + fa(Math.round((d.cost_usd || 0) * 100) / 100) + " دلار" : "هنوز جمع‌بندی نشده"}</span></header>
+      <div class="pad">${md(pr.overview || "")}
+        ${(pr.languages || []).length ? `<h4>زبان و گویش</h4><ul>${pr.languages.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+        <div class="grid2"><div><h4>علاقه‌ها</h4><div class="chips">${(pr.interests || []).map(x => `<span class="chip">${esc(x)}</span>`).join("")}</div></div>
+          <div><h4>دغدغه‌ها</h4><div class="chips">${(pr.concerns || []).map(x => `<span class="chip">${esc(x)}</span>`).join("")}</div></div></div>
+        ${pr.tone_advice ? `<h4>لحن پیشنهادی</h4><div>${esc(pr.tone_advice)}</div>` : ""}
+        ${(pr.city_notes || []).length ? `<h4>تفاوت شهرها</h4><ul>${pr.city_notes.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+        ${(pr.avoid || []).length ? `<h4>چه کار نکنیم</h4><ul>${pr.avoid.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+      </div></div>
+    <div class="card"><header>لنگرهای ذهنی <span class="small muted">${fa((pr.anchors || []).length)} لنگر · جمله‌ها پیشنهاد مدل‌اند و باید بازنویسی شوند</span></header>
+      <div class="pad grid2">${anchors || '<span class="muted">—</span>'}</div></div>
+    <div class="card"><header>بهترین کانال‌ها برای هر گروه خریدار <span class="small muted">تناسب ۲ یا ۳ از ۳، به ترتیب تناسب و بازدید</span></header>
+      <div class="pad chips">${Object.entries(BUYERS).map(([k, v]) => `<button class="chip ${RS.buyer === k ? "on" : ""}" data-buyer="${k}">${v} (${fa(best(k).length)})</button>`).join("")}</div>
+      <div style="overflow:auto"><table><tr><th>کانال</th><th>شهر</th><th>عضو</th><th>بازدید معمول</th><th>زبان</th><th>خلاصه</th></tr>${best(RS.buyer || "کشاورز").map(chRow).join("")}</table></div></div>
+    <div class="grid2">
+      <div class="card"><header>صنعت استان (کارگاه‌های ۱۰ نفر+، ۱۴۰۲)</header><div style="overflow:auto"><table><tr><th>فعالیت</th><th>کارگاه</th><th>شاغل</th></tr>
+        ${ind.map(x => `<tr><td class="small">${esc(x.name)}</td><td>${fa(x.workshops)}</td><td>${fa(x.employees)}</td></tr>`).join("")}</table></div></div>
+      <div class="card"><header>شهرهای بالای ۱۰ هزار نفر (۱۳۹۵)</header><div class="pad chips">${(st.cities_10k || []).map(c => `<span class="chip">${esc(c[0])} ${fa(Math.round(c[1] / 1000))}هزار</span>`).join("")}</div></div>
+    </div>
+    <div class="card"><header>همه‌ی کانال‌ها <span class="small muted">${fa(ch.length)} مورد</span></header>
+      <div class="pad grid3"><input type="search" id="rsQ" placeholder="جست‌وجو" value="${esc(RS.q)}">
+        <select id="rsLang"><option value="">همه‌ی زبان‌ها</option>${langs.map(l => `<option ${RS.lang === l ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
+        <select id="rsCity"><option value="">همه‌ی شهرها</option>${cities.map(l => `<option ${RS.city === l ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
+      <div style="overflow:auto;max-height:600px"><table id="rsAll"></table></div></div>
+    <div class="card"><header>گروه‌ها <span class="small muted">فقط فهرست؛ محتوای گروه بدون عضویت خوانده نمی‌شود</span></header>
+      <div class="pad chips">${groups.map(g => `<a class="chip" href="https://t.me/${esc(g.u)}" target="_blank" rel="noopener">${esc(g.title || g.u)} · ${fa(g.members)}</a>`).join("")}</div></div>`;
+  const drawAll = () => { const q = RS.q.trim();
+    const rows = ch.filter(c => (!RS.lang || langOf(c) === RS.lang) && (!RS.city || c.city === RS.city) && c.kind !== "group"
+      && (!q || (c.u + " " + (c.title || "") + " " + JSON.stringify(c.analysis || {})).includes(q)));
+    $("#rsAll").innerHTML = `<tr><th>کانال</th><th>شهر</th><th>عضو</th><th>بازدید معمول</th><th>زبان</th><th>خلاصه</th></tr>` + rows.map(chRow).join(""); };
+  drawAll();
+  $("#rsQ").oninput = e => { RS.q = e.target.value; drawAll(); };
+  $("#rsLang").onchange = e => { RS.lang = e.target.value; drawAll(); };
+  $("#rsCity").onchange = e => { RS.city = e.target.value; drawAll(); };
+  document.querySelectorAll("[data-buyer]").forEach(b => b.onclick = () => { RS.buyer = b.dataset.buyer; research(); });
+}
+
 // ---------------- router ----------------
-const VIEWS = {home, plan, campaigns, channels, calls, report, map, studio, settings, cities, assistant, projects};
+const VIEWS = {home, plan, campaigns, channels, calls, report, map, studio, settings, cities, assistant, projects, research};
 window.addEventListener("hashchange", route);
 function route(){ clearTimeout(timer); const v = (location.hash || "#home").slice(1).split("/")[0];
   document.querySelectorAll("#tabs a").forEach(a => a.classList.toggle("on", a.getAttribute("href") === "#" + v));

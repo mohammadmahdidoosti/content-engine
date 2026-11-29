@@ -151,8 +151,11 @@ def ig_metrics(posts: list[dict], followers: int | None) -> dict:
     بازدید ریلز «پخش» است (پخش خودکار و تکراری را هم می‌شمارد)؛ برای مقایسه با تلگرام حدود یک‌سوم تا نصف حساب شود."""
     from statistics import median
     now = datetime.now(timezone.utc)
-    rec = [p for p in posts if p.get("likes") is not None and p.get("ts") and (now - p["ts"]).days <= 60] or \
-          [p for p in posts if p.get("likes") is not None]
+    # لایکِ پنهان‌شده را اینستاگرام ۳ (یا کمتر) برمی‌گرداند؛ آن پست‌ها در نرخ تعامل حساب نمی‌شوند
+    vis = [p for p in posts if (p.get("likes") or 0) > 3]
+    rec = [p for p in vis if p.get("ts") and (now - p["ts"]).days <= 60] or vis
+    if len(rec) < 3:
+        rec = []
     out: dict = {"followers": followers}
     if not rec:
         return out

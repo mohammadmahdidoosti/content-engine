@@ -364,6 +364,8 @@ function researchV2(pick, nav, d){
           · پلتفرم‌ها: ${Object.entries((pr.quality || {}).platforms || {}).map(([k, n]) => `${PFNAME[k] || "تلگرام"} ${fa(n)}`).join("، ")}</div>
         <div style="overflow:auto;max-height:300px"><table>${((pr.quality || {}).suspect || []).map(c => `<tr><td>${chLink(c)}</td><td>${esc(c.city || "")}</td><td>${fa(c.members)} عضو / ${fa(c.median_views)} بازدید</td><td class="small muted">${esc((c.flags || []).join(" · "))}</td></tr>`).join("")}</table></div></div>
     </div>
+    <div class="card"><header>گوگل‌شیت این استان <span class="small muted">هر فرمول را در خانه‌ی A1 برگه‌ی هم‌نامش در گوگل‌شیت بچسبانید؛ داده خودکار به‌روز می‌شود</span></header>
+      <div class="pad" id="gsLinks"><button class="ghost sm" id="gsMake">نمایش فرمول‌ها</button></div></div>
     <div class="card"><header>سبد جدا: کانال‌های بیرون از استان <span class="small muted">نگه داشته شده برای بعد</span></header>
       <div class="pad">${outside.map(([k, v]) => `<details><summary><b>${esc(k)}</b> · ${fa(v.length)} کانال</summary><div style="overflow:auto"><table>
         ${v.map(c => `<tr><td>${chLink(c)}</td><td class="small">${esc(c.place || "")}</td><td>${fa(c.members)}</td><td>${fa(c.median_views)}</td><td class="small muted">${esc(c.summary)}</td></tr>`).join("")}</table></div></details>`).join("") || "—"}</div></div>
@@ -372,6 +374,13 @@ function researchV2(pick, nav, d){
         ${(st.industry || []).slice(0, 10).map(x => `<tr><td class="small">${esc(x.name)}</td><td>${fa(x.workshops)}</td><td>${fa(x.employees)}</td></tr>`).join("")}</table></div></div>
       <div class="card"><header>شهرهای بالای ۱۰ هزار نفر (۱۳۹۵)</header><div class="pad chips">${(st.cities_10k || []).map(c => `<span class="chip">${esc(c[0])} ${fa(Math.round(c[1] / 1000))}هزار</span>`).join("")}</div></div>
     </div>`;
+  const GSN = {summary: "خلاصه", channels: "کانال‌ها", anchors: "لنگرها", cities: "شهرها", platforms: "پلتفرم‌ها", outside: "سبد جدا"};
+  $("#gsMake").onclick = async () => {
+    const r = await api("/api/research/export_links?p=" + encodeURIComponent(pick));
+    $("#gsLinks").innerHTML = Object.entries(GSN).map(([t, n]) => `<div class="inline" style="margin:4px 0"><b style="min-width:90px">${n}</b>
+      <button class="ghost sm" data-gs="${esc(`=IMPORTDATA("${r.links[t]}")`)}">کپی فرمول</button></div>`).join("");
+    document.querySelectorAll("[data-gs]").forEach(b => b.onclick = () => { copy(b.dataset.gs); b.textContent = "کپی شد ✓"; });
+  };
   document.querySelectorAll("[data-seg]").forEach(b => b.onclick = () => { RSEG = b.dataset.seg; research(); });
   document.querySelectorAll("[data-b2]").forEach(b => b.onclick = () => { RB2 = b.dataset.b2; research(); });
 }

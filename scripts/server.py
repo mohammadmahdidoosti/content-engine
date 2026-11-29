@@ -1121,6 +1121,13 @@ def public_widget(req, m):
     raise Handled()
 
 
+def public_prov_cities(req, m):
+    """فهرست شهرهای استان‌ها (عمومی، آمار ۱۳۹۵) برای اسکریپت جمع‌آوری کانال در تب پیام‌رسان‌ها."""
+    req._send(200, (WEB_DIR.parent / "data" / "prov_cities.json").read_bytes(), "application/json; charset=utf-8",
+              {"Cache-Control": "public, max-age=600", "Access-Control-Allow-Origin": "*"})
+    raise Handled()
+
+
 def public_research_csv(req, m):
     """گوگل‌شیت با IMPORTDATA این را می‌خواند؛ فقط با کلید جدای فقط‌خواندنیِ خروجی پژوهش."""
     from app.research import export as rx
@@ -1258,6 +1265,7 @@ _PUBLIC = [("GET", re.compile(r"^/r/([A-Za-z0-9]{3,12})$"), public_redirect),
            ("POST", re.compile(r"^/public/ask$"), public_ask),
            ("GET", re.compile(r"^/widget\.js$"), public_widget),
            ("GET", re.compile(r"^/x/research\.csv$"), public_research_csv),
+           ("GET", re.compile(r"^/x/prov_cities\.json$"), public_prov_cities),
            ("POST", re.compile(r"^/bot/(telegram|bale)/([0-9a-f]{24})$"), public_bot)]
 
 

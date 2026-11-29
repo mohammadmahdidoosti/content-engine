@@ -172,6 +172,24 @@ def deepen(province: str, deadline: float, top: int = 50, pages: int = 6) -> dic
     return {"deepened": n}
 
 
+
+def _q75(posts: list[dict]) -> float:
+    """آستانه‌ی ربع بالای بازدید یک کانال؛ پست‌های کمتر از ۲ روزه حساب نمی‌شوند چون بازدیدشان هنوز کامل نشده."""
+    vs = sorted(p["v"] for p in posts if p.get("v") and not _fresh(p))
+    return vs[int(len(vs) * 0.75)] if len(vs) >= 8 else 0
+
+
+def _fresh(p: dict) -> bool:
+    try:
+        return (datetime.now(TEHRAN) - datetime.fromisoformat(p["ts"])).total_seconds() < 2 * 86400
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def _lift(flags: list[bool]) -> float | None:
+    """سهم پست‌ها در ربع پربازدید هر کانال، نسبت به ۲۵٪ مورد انتظار. ۱ = معمولی، ۱.۴ = ۴۰٪ بیشتر از انتظار در پربازدیدها."""
+    return round((sum(flags) / len(flags)) / 0.25, 2) if len(flags) >= 10 else None
+
 # ---------------- اندازه‌گیری بدون مدل ----------------
 def measure_text(province: str) -> dict:
     from app.channels.metrics import classify_post
@@ -185,14 +203,13 @@ def measure_text(province: str) -> dict:
             m["buyer"] = buyer_shares(posts)
             c.metrics = m
             local = ((c.analysis or {}).get("geo") or {}).get("scope") in LOCAL
-            vs = [p["v"] for p in posts if p.get("v")]
-            med = median(vs) if vs else 0
+            q = _q75(posts)
             for p in posts:
                 t = p.get("t") or ""
-                if local and med and p.get("v") and p.get("ts"):
+                if local and q and p.get("v") and p.get("ts") and not _fresh(p):
                     try:
                         h = datetime.fromisoformat(p["ts"]).astimezone(TEHRAN).hour
-                        hours[h].append(p["v"] / med)
+                        hours[h].append(p["v"] >= q)
                     except ValueError:
                         pass
                 if classify_post(t, c.username) != "content" and COMPETE_RX.search(t):
@@ -203,7 +220,7 @@ def measure_text(province: str) -> dict:
                         comp[k]["sample"] = comp[k]["sample"] or t[:160]
                         comp[k]["handle"] = hnd
         db.commit()
-    hour_lift = {h: round(median(v), 2) for h, v in sorted(hours.items()) if len(v) >= 15}
+    hour_lift = {h: _lift(v) for h, v in sorted(hours.items()) if len(v) >= 30}
     competitors = sorted(({"handle": v["handle"], "ads": v["n"], "channels": len(v["channels"]), "sample": v["sample"]}
                           for v in comp.values() if v["n"] >= 2), key=lambda x: (-x["channels"], -x["ads"]))[:30]
     return {"hour_lift": hour_lift, "competitors": competitors, "channels": len(rows)}
@@ -242,22 +259,24 @@ def _segment_of(c: ResearchChannel) -> str:
     return "فارسی/عمومی"
 
 
+GENERIC = {"قیمت", "خرید", "فروش", "کار", "شهر", "بازار", "اخبار", "خبر", "ایران", "مردم", "روز", "سال", "جدید"}
+
+
 def _evidence(anchor: Anchor2, chans: list[ResearchChannel]) -> dict:
-    kws = [k.strip() for k in anchor.keywords if len(k.strip()) >= 3][:8]
+    kws = [k.strip() for k in anchor.keywords if len(k.strip()) >= 3 and k.strip() not in GENERIC][:8]
     if not kws:
         return {}
     rx = re.compile("|".join(re.escape(k) for k in kws))
     hits, lifts, chs, months = [], [], set(), Counter()
     for c in chans:
         posts = c.posts or []
-        vs = [p["v"] for p in posts if p.get("v")]
-        med = median(vs) if vs else 0
+        q = _q75(posts)
         for p in posts:
             t = p.get("t") or ""
             if rx.search(t):
                 chs.add(c.username)
-                if med and p.get("v"):
-                    lifts.append(p["v"] / med)
+                if q and p.get("v") and not _fresh(p):
+                    lifts.append(p["v"] >= q)
                 hits.append((p.get("v") or 0, c.username, t[:200]))
                 if p.get("ts"):
                     try:
@@ -266,7 +285,7 @@ def _evidence(anchor: Anchor2, chans: list[ResearchChannel]) -> dict:
                     except Exception:  # noqa: BLE001
                         pass
     hits.sort(reverse=True)
-    return {"posts": len(hits), "channels": len(chs), "view_lift": round(median(lifts), 2) if lifts else None,
+    return {"posts": len(hits), "channels": len(chs), "view_lift": _lift(lifts),
             "examples": [{"u": u, "t": t} for _, u, t in hits[:2]], "months": dict(months)}
 
 

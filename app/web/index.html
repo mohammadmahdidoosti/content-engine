@@ -293,7 +293,7 @@ function researchV2(pick, nav, d){
   const li = xs => (xs || []).length ? `<ul>${xs.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : '<span class="muted">—</span>';
   const MN = ["فروردین","اردیبهشت","خرداد","تیر","مرداد","شهریور","مهر","آبان","آذر","دی","بهمن","اسفند"];
   const ev = e => !e || !e.posts ? '<div class="small muted">شاهدی در پست‌ها پیدا نشد (برداشت مدل است؛ با احتیاط)</div>'
-    : `<div class="small"><b>${fa(e.posts)}</b> پست در <b>${fa(e.channels)}</b> کانال · بازدید ${e.view_lift ? "<b>×" + fa(e.view_lift) + "</b> معمول" : "؟"}
+    : `<div class="small"><b>${fa(e.posts)}</b> پست در <b>${fa(e.channels)}</b> کانال · ${e.view_lift ? `شانس پربازدید شدن <b style="color:${e.view_lift >= 1.15 ? "var(--ok,#2e7d32)" : e.view_lift <= 0.85 ? "var(--bad,#c62828)" : "inherit"}">×${fa(e.view_lift)}</b>` : "بازدید: داده کم"}
        ${Object.keys(e.months || {}).length ? " · ماه‌ها: " + Object.entries(e.months).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([m, n]) => MN[m - 1] + " " + fa(n)).join("، ") : ""}</div>
        ${(e.examples || []).map(x => `<div class="small muted" style="margin-top:3px">@${esc(x.u)}: ${esc(x.t)}</div>`).join("")}`;
   const anchors = (sg.anchors || []).map(a => `<div class="card" style="margin:0"><div class="pad">
@@ -323,13 +323,13 @@ function researchV2(pick, nav, d){
         <div><h4>دغدغه‌ها</h4><div class="chips">${(sg.concerns || []).map(x => `<span class="chip">${esc(x)}</span>`).join("")}</div></div></div>
       <div class="grid2"><div><h4>فرضیه‌های قابل آزمایش</h4>${li(sg.hypotheses)}</div><div><h4>چه کار نکنیم</h4>${li(sg.avoid)}</div></div>
       ${(sg.city_notes || []).length ? `<h4>تفاوت شهرها</h4>${li(sg.city_notes)}` : ""}</div></div>
-    <div class="card"><header>لنگرها <span class="small muted">زیر هر لنگر: شاهد از پست‌ها؛ لنگر بی‌شاهد = برداشت مدل</span></header><div class="pad grid2">${anchors || "—"}</div></div>
+    <div class="card"><header>لنگرها <span class="small muted">زیر هر لنگر: شاهد از پست‌ها. «شانس پربازدید شدن» ×۱ یعنی معمولی؛ بالای ×۱٫۱۵ یعنی این موضوع واقعاً بیشتر دیده می‌شود</span></header><div class="pad grid2">${anchors || "—"}</div></div>
     <div class="card"><header>بهترین کانال‌ها برای هر گروه خریدار <span class="small muted">بر اساس سهم واقعی پست‌های مرتبط (نه حدس مدل)</span></header>
       <div class="pad chips">${Object.entries(BUYERS).map(([k, v]) => `<button class="chip ${RB2 === k ? "on" : ""}" data-b2="${k}">${v} (${fa(((sg.best_channels || {})[k] || []).length)})</button>`).join("")}</div>
       <div style="overflow:auto"><table><tr><th>کانال</th><th>شهر</th><th>سهم پست‌های مرتبط</th><th>بازدید معمول</th><th>عضو</th></tr>
       ${best.map(c => `<tr><td><a href="https://t.me/${esc(c.u)}" target="_blank" rel="noopener">@${esc(c.u)}</a></td><td>${esc(c.city || "–")}</td><td>${fa(Math.round(c.share * 100))}٪</td><td>${fa(c.median_views)}</td><td>${fa(c.members)}</td></tr>`).join("") || '<tr><td colspan="5" class="muted">کانالی با سهم کافی پیدا نشد</td></tr>'}</table></div></div>
     <div class="grid2">
-      <div class="card"><header>ساعت انتشار و بازدید <span class="small muted">بازدید پست‌ها نسبت به معمول هر کانال (به وقت تهران)</span></header>
+      <div class="card"><header>ساعت انتشار و بازدید <span class="small muted">چند برابرِ انتظار، پست‌های این ساعت جزو ربع پربازدید کانال‌اند (۱ = معمولی، به وقت تهران)</span></header>
         <div class="pad" style="display:flex;align-items:flex-end;gap:4px;height:110px">${hours || '<span class="muted">داده کافی نیست</span>'}</div></div>
       <div class="card"><header>سفارش‌های خود ما از این استان <span class="small muted">سفارش و سفارش ناتمام، به تفکیک دسته</span></header>
         <div style="overflow:auto"><table>${(pr.demand || []).map(x => `<tr><td class="small">${esc(x.plan)}</td><td>${fa(x.orders)}</td></tr>`).join("") || '<tr><td class="muted">—</td></tr>'}</table></div></div>

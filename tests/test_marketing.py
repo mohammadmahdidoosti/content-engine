@@ -576,6 +576,11 @@ def test_research_enrich_text_measures():
     a = en.Anchor2(anchor="برداشت سیب", keywords=["سیب", "برداشت"])
 
     class C:
-        username, posts = "x", [{"t": "برداشت سیب شروع شد", "v": 300, "ts": "2026-10-01T10:00:00+00:00"}, {"t": "خبر", "v": 100}, {"t": "سیب گران شد", "v": 200}]
+        username = "x"
+        # ۳۰ پست معمولی + ۱۰ پست سیب که ۵ تایش در ربع پربازدید است ← سهم ۵۰٪ در برابر ۲۵٪ مورد انتظار
+        posts = ([{"t": "خبر", "v": 100 + i} for i in range(30)]
+                 + [{"t": "سیب گران شد", "v": 900 if i < 5 else 50} for i in range(9)]
+                 + [{"t": "برداشت سیب شروع شد", "v": 50, "ts": "2026-10-01T10:00:00+00:00"}])
     ev = en._evidence(a, [C()])
-    assert ev["posts"] == 2 and ev["channels"] == 1 and ev["view_lift"] == 1.25 and ev["months"] == {7: 1}
+    assert ev["posts"] == 10 and ev["channels"] == 1 and ev["view_lift"] == 2.0 and ev["months"] == {7: 1}
+    assert en._lift([True] * 3) is None

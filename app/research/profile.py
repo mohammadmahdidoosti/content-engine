@@ -287,12 +287,13 @@ def profile(province: str) -> dict | None:
                 "updated_at": p.updated_at.isoformat() if p.updated_at else None} if p else None
 
 
-def run(province: str, budget_sec: int = 600, mock: bool = False) -> dict:
-    """تا تمام شدن وقت: نوبتی ۲۰ کانال اندازه‌گیری و ۲۰ کانال تحلیل."""
+def run(province: str, budget_sec: int = 600, mock: bool = False, min_members: int = 500) -> dict:
+    """تا تمام شدن وقت: نوبتی ۲۰ کانال اندازه‌گیری و ۲۰ کانال تحلیل.
+    min_members پایین‌تر برای کانال‌های شهرهای کوچک که عضو کم ولی بازدید واقعی دارند."""
     deadline = time.monotonic() + budget_sec
     out = {"measured": 0, "analyzed": 0, "cost_usd": 0.0}
     while time.monotonic() < deadline:
-        m = measure(province, deadline, limit=40)
+        m = measure(province, deadline, min_members=min_members, limit=40)
         a = analyze(province, deadline, limit=48, mock=mock)
         out["measured"] += m["measured"]
         out["analyzed"] += a["analyzed"]

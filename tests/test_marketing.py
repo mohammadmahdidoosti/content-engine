@@ -636,3 +636,44 @@ def test_research_quality_measures():
     assert cov[7] == 60 and cov[2] == 40 and cov[1] == 0
     assert Q.confidence({"posts": 50, "channels": 2, "measured": 40, "top_channel_share": 0.8}) == "کم"
     assert Q.confidence({"posts": 200, "channels": 10, "measured": 100, "top_channel_share": 0.2}) == "خوب"
+
+
+def test_research_export_csv(tmp_path, monkeypatch):
+    from contextlib import contextmanager
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    import app.research.profile as rp
+    import app.research.export as rx
+    from app.db.models import Base
+    eng = create_engine(f"sqlite:///{tmp_path/'r.db'}")
+    Base.metadata.create_all(eng)
+    S = sessionmaker(bind=eng)
+
+    @contextmanager
+    def gs():
+        s = S()
+        try:
+            yield s
+        finally:
+            s.close()
+    store = {}
+    monkeypatch.setattr(rp, "get_session", gs)
+    monkeypatch.setattr(rx, "get_session", gs)
+    monkeypatch.setattr(rx, "get_setting", lambda k, d=None: store.get(k, d))
+    monkeypatch.setattr(rx, "set_setting", lambda k, v: store.__setitem__(k, v))
+    posts = [{"t": f"خبر {i} درباره‌ی شهر", "v": 300 + i, "ts": 1760000000 + i * 3600} for i in range(20)]
+    rp.ingest("آذربایجان غربی", "rubika", [{"u": "ofogh_khoy", "n": 38000, "t": "افق خوی", "city": "خوی", "posts": posts}])
+    with gs() as db:
+        c = db.query(rp.ResearchChannel).first()
+        c.status, c.analysis = "analyzed", {"geo": {"scope": "city", "place": "خوی"}, "summary": "خبر محلی"}
+        db.add(rp.ResearchProfile(province="آذربایجان غربی", data={"segments": {"فارسی/عمومی": {"channels": 1, "anchors": [
+            {"anchor": "زمستان", "keywords": ["برف"], "evidence": {"posts": 3, "channels": 1, "view_lift": 1.2, "confidence": "کم", "months": {"9": 3}}}]}}}))
+        db.commit()
+    k = rx.export_key()
+    assert rx.check_key(k) and not rx.check_key("x")
+    ch = rx.table("آذربایجان غربی", "channels").decode()
+    assert "https://rubika.ir/ofogh_khoy" in ch and "روبیکا" in ch
+    an = rx.table("آذربایجان غربی", "anchors").decode()
+    assert "زمستان" in an and "آذر" in an
+    for t in rx.TABLES:
+        assert rx.table("آذربایجان غربی", t)

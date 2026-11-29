@@ -1114,6 +1114,25 @@ def public_widget(req, m):
     raise Handled()
 
 
+def public_research_csv(req, m):
+    """گوگل‌شیت با IMPORTDATA این را می‌خواند؛ فقط با کلید جدای فقط‌خواندنیِ خروجی پژوهش."""
+    from app.research import export as rx
+    if not rx.check_key(req.q("k")):
+        raise HttpError(404, "not found")
+    body = rx.table(str(req.q("p") or "")[:60], str(req.q("t") or "summary"))
+    req._send(200, body, "text/csv; charset=utf-8", {"Cache-Control": "no-store"})
+    raise Handled()
+
+
+def api_research_export_links(req, m):
+    from app.research import export as rx
+    pv = str(req.q("p") or "")[:60]
+    k = rx.export_key(rotate=req.q("rotate") == "1")
+    base = (get_settings().public_base_url or "").rstrip("/")
+    from urllib.parse import quote
+    return {"province": pv, "links": {t: f"{base}/x/research.csv?p={quote(pv)}&t={t}&k={k}" for t in rx.TABLES}}
+
+
 def public_bot(req, m):
     platform, sec = m.group(1), m.group(2)
     if platform not in bots.APIS or not bots.secret(platform) or not hmac.compare_digest(sec, bots.secret(platform)):
@@ -1198,7 +1217,7 @@ ROUTES = [
     ("POST", r"/api/settings/margins", api_margins),
     ("POST", r"/api/assistant/ask", api_assistant_ask), ("GET", r"/api/assistant", api_assistant_stats),
     ("POST", r"/api/bots/setup", api_bots_setup),
-    ("GET", r"/api/history", api_history), ("GET", r"/api/backtest", api_backtest), ("GET", r"/api/research", api_research_get), ("POST", r"/api/research/add", api_research_add), ("POST", r"/api/research/ingest", api_research_ingest),
+    ("GET", r"/api/history", api_history), ("GET", r"/api/backtest", api_backtest), ("GET", r"/api/research", api_research_get), ("POST", r"/api/research/add", api_research_add), ("POST", r"/api/research/ingest", api_research_ingest), ("GET", r"/api/research/export_links", api_research_export_links),
     ("POST", r"/api/research/run", api_research_run), ("POST", r"/api/research/synthesize", api_research_synth), ("POST", r"/api/research/enrich", api_research_enrich), ("POST", r"/api/history/run", api_history_run),
     ("GET", r"/api/pricing", api_pricing_status), ("POST", r"/api/pricing/run", api_pricing_run),
     ("GET", r"/api/pricing/todo", api_pricing_todo),
@@ -1231,6 +1250,7 @@ _PUBLIC = [("GET", re.compile(r"^/r/([A-Za-z0-9]{3,12})$"), public_redirect),
            ("GET", re.compile(r"^/p/([A-Za-z0-9]{3,12})$"), public_project_link),
            ("POST", re.compile(r"^/public/ask$"), public_ask),
            ("GET", re.compile(r"^/widget\.js$"), public_widget),
+           ("GET", re.compile(r"^/x/research\.csv$"), public_research_csv),
            ("POST", re.compile(r"^/bot/(telegram|bale)/([0-9a-f]{24})$"), public_bot)]
 
 

@@ -369,9 +369,16 @@ def api_research_ingest(req, m):
 
 def api_research_run(req, m):
     b = req.body()
-    pv, budget = str(b.get("province") or "")[:60], max(60, min(1800, int(b.get("budget") or 600)))
+    pv, budget = str(b.get("province") or "")[:60], max(60, min(7200, int(b.get("budget") or 600)))
     mm = max(30, min(5000, int(b.get("min_members") or 500)))
-    _bg(lambda: _rp().run(pv, budget, mock=MOCK, min_members=mm))
+    an = str(b.get("analyze", "1")) not in ("0", "false", "False")
+    if pv == "*":          # همه‌ی استان‌ها پشت سر هم (برای جمع‌آوری بدون تحلیل)
+        def _all():
+            for p in _rp().provinces_with_channels():
+                _rp().run(p, budget, mock=MOCK, min_members=mm, analyze_too=an)
+        _bg(_all)
+    else:
+        _bg(lambda: _rp().run(pv, budget, mock=MOCK, min_members=mm, analyze_too=an))
     return {"started": True, "province": pv, "budget": budget}
 
 

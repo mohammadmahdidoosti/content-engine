@@ -338,7 +338,7 @@ def profile(province: str) -> dict | None:
                 "updated_at": p.updated_at.isoformat() if p.updated_at else None} if p else None
 
 
-def run(province: str, budget_sec: int = 600, mock: bool = False, min_members: int = 500) -> dict:
+def run(province: str, budget_sec: int = 600, mock: bool = False, min_members: int = 500, analyze_too: bool = True) -> dict:
     """تا تمام شدن وقت: نوبتی ۲۰ کانال اندازه‌گیری و ۲۰ کانال تحلیل.
     min_members پایین‌تر برای کانال‌های شهرهای کوچک که عضو کم ولی بازدید واقعی دارند."""
     deadline = time.monotonic() + budget_sec
@@ -350,13 +350,20 @@ def run(province: str, budget_sec: int = 600, mock: bool = False, min_members: i
         db.commit()
     while time.monotonic() < deadline:
         m = measure(province, deadline, min_members=min_members, limit=40)
-        a = analyze(province, deadline, limit=48, mock=mock)
+        a = analyze(province, deadline, limit=48, mock=mock) if analyze_too else {"analyzed": 0, "cost_usd": 0.0}
         out["measured"] += m["measured"]
         out["analyzed"] += a["analyzed"]
         out["cost_usd"] += a["cost_usd"]
         if not m["measured"] and not a["analyzed"]:
             break
     return out
+
+
+def provinces_with_channels() -> list[str]:
+    from sqlalchemy import func
+    with get_session() as db:
+        return [p for (p,) in db.query(ResearchChannel.province).filter(ResearchChannel.status == "new")
+                .group_by(ResearchChannel.province).order_by(func.count().desc())]
 
 
 def province_stats(province: str) -> dict:

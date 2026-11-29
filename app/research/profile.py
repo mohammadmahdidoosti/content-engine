@@ -28,6 +28,10 @@ MEASURE_WORKERS = 5     # خواندن هم‌زمان صفحه‌های t.me/s
 ANALYZE_WORKERS = 8     # فراخوانی هم‌زمان مدل
 
 
+PLATFORMS = ("telegram", "eitaa", "rubika", "bale")
+URLS = {"telegram": "https://t.me/", "eitaa": "https://eitaa.com/", "rubika": "https://rubika.ir/", "bale": "https://ble.ir/"}
+
+
 def _now():
     return datetime.now(timezone.utc)
 
@@ -36,6 +40,7 @@ class ResearchChannel(Base):
     __tablename__ = "research_channels"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     username: Mapped[str] = mapped_column(String(120), index=True)
+    platform: Mapped[str | None] = mapped_column(String(20), default="telegram")   # telegram | eitaa | rubika | bale
     province: Mapped[str] = mapped_column(String(60), index=True)
     city: Mapped[str | None] = mapped_column(String(80))
     kind: Mapped[str] = mapped_column(String(20), default="channel")       # channel | group
@@ -67,16 +72,17 @@ def add(province: str, rows: list[dict]) -> dict:
     """rows: [{u, n, kind, t, city, q}]"""
     added = updated = 0
     with get_session() as db:
-        have = {c.username.lower(): c for c in db.query(ResearchChannel).filter(ResearchChannel.province == province)}
+        have = {(c.platform or "telegram", c.username.lower()): c for c in db.query(ResearchChannel).filter(ResearchChannel.province == province)}
         for r in rows:
-            u = re.sub(r"[^A-Za-z0-9_]", "", str(r.get("u") or ""))[:120]
+            u = re.sub(r"[^A-Za-z0-9_.]", "", str(r.get("u") or ""))[:120]
+            pf = r.get("platform") if r.get("platform") in PLATFORMS else "telegram"
             if len(u) < 4:
                 continue
-            c = have.get(u.lower())
+            c = have.get((pf, u.lower()))
             if c is None:
-                c = ResearchChannel(username=u, province=province, found_by=[], status="new", metrics={}, posts=[], analysis={}, cost_usd=0.0)
+                c = ResearchChannel(username=u, platform=pf, province=province, found_by=[], status="new", metrics={}, posts=[], analysis={}, cost_usd=0.0)
                 db.add(c)
-                have[u.lower()] = c
+                have[(pf, u.lower())] = c
                 added += 1
             else:
                 updated += 1
@@ -92,6 +98,46 @@ def add(province: str, rows: list[dict]) -> dict:
     return {"added": added, "updated": updated}
 
 
+# ---------------- ۲ب. ورود کانال‌هایی که در مرورگر اندازه‌گیری شده‌اند (ایتا، روبیکا، بله) ----------------
+def ingest(province: str, platform: str, rows: list[dict]) -> dict:
+    """rows: [{u, t, n, kind, city, q, about, posts:[{t, v, ts(iso|unix), r}]}] — پست‌ها در مرورگرِ واردشده‌ی کاربر خوانده شده‌اند."""
+    from app.channels.metrics import compute
+    if platform not in PLATFORMS:
+        raise ValueError("platform")
+    add(province, [{**r, "platform": platform} for r in rows])
+    n = 0
+    with get_session() as db:
+        have = {c.username.lower(): c for c in db.query(ResearchChannel).filter(
+            ResearchChannel.province == province, ResearchChannel.platform == platform)}
+        for r in rows:
+            c = have.get(re.sub(r"[^A-Za-z0-9_.]", "", str(r.get("u") or "")).lower())
+            ps = r.get("posts") or []
+            if c is None or c.kind == "group" or not ps:
+                continue
+            posts = []
+            for p in ps:
+                ts = p.get("ts")
+                if isinstance(ts, (int, float)):
+                    ts = datetime.fromtimestamp(ts, timezone.utc)
+                elif isinstance(ts, str):
+                    try:
+                        ts = datetime.fromisoformat(ts)
+                    except ValueError:
+                        ts = None
+                posts.append({"text": str(p.get("t") or "")[:1500], "views": p.get("v"), "ts": ts, "reactions": p.get("r") or 0})
+            posts.sort(key=lambda p: p["ts"] or datetime.min.replace(tzinfo=timezone.utc))
+            m = compute(posts, c.members, c.username)
+            c.metrics = {**{k: v for k, v in m.items() if isinstance(v, (int, float, str, type(None)))},
+                         "description": str(r.get("about") or "")[:400], "platform": platform}
+            c.posts = [{"t": re.sub(r"\s+", " ", p["text"]).strip()[:500], "v": p["views"],
+                        "ts": p["ts"].isoformat() if p["ts"] else None} for p in posts[-220:]]
+            if c.status in ("new", "error", "measured", None):
+                c.status, c.error, c.measured_at = "measured", None, _now()
+            n += 1
+        db.commit()
+    return {"ingested": n}
+
+
 # ---------------- ۲. اندازه‌گیری ----------------
 def measure(province: str, deadline: float, min_members: int = 500, limit: int = 40) -> dict:
     from app.channels.metrics import compute
@@ -99,7 +145,8 @@ def measure(province: str, deadline: float, min_members: int = 500, limit: int =
     with get_session() as db:
         todo = [(c.id, c.username) for c in db.query(ResearchChannel).filter(
             ResearchChannel.province == province, ResearchChannel.status == "new",
-            ResearchChannel.members >= min_members).order_by(ResearchChannel.members.desc()).limit(limit)]
+            ResearchChannel.members >= min_members).order_by(ResearchChannel.members.desc()).limit(limit * 3)
+            if (c.platform or "telegram") == "telegram"][:limit]
     def one(cid, u):
         if time.monotonic() > deadline:
             return 0
@@ -275,7 +322,7 @@ def status(province: str) -> dict:
 def channels(province: str) -> list[dict]:
     with get_session() as db:
         rows = db.query(ResearchChannel).filter(ResearchChannel.province == province).order_by(ResearchChannel.members.desc().nullslast()).all()
-        return [{"u": c.username, "kind": c.kind, "city": c.city, "title": c.title, "members": c.members, "status": c.status,
+        return [{"u": c.username, "platform": c.platform or "telegram", "kind": c.kind, "city": c.city, "title": c.title, "members": c.members, "status": c.status,
                  "median_views": (c.metrics or {}).get("median_views"), "ads_per_day": (c.metrics or {}).get("ads_per_day"),
                  "posts_per_day": (c.metrics or {}).get("posts_per_day"), "analysis": c.analysis, "error": c.error} for c in rows]
 

@@ -584,3 +584,30 @@ def test_research_enrich_text_measures():
     ev = en._evidence(a, [C()])
     assert ev["posts"] == 10 and ev["channels"] == 1 and ev["view_lift"] == 2.0 and ev["months"] == {7: 1}
     assert en._lift([True] * 3) is None
+
+
+def test_research_ingest_other_platform(tmp_path, monkeypatch):
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    import app.research.profile as rp
+    from app.db.models import Base
+    eng = create_engine(f"sqlite:///{tmp_path/'r.db'}")
+    Base.metadata.create_all(eng)
+    S = sessionmaker(bind=eng)
+    from contextlib import contextmanager
+
+    @contextmanager
+    def gs():
+        s = S()
+        try:
+            yield s
+        finally:
+            s.close()
+    monkeypatch.setattr(rp, "get_session", gs)
+    rp.add("آذربایجان غربی", [{"u": "ghoturnews", "n": 3000, "t": "قطور نیوز"}])
+    posts = [{"t": f"خبر {i}", "v": 100 + i, "ts": 1760000000 + i * 3600} for i in range(30)]
+    out = rp.ingest("آذربایجان غربی", "eitaa", [{"u": "ghoturnews", "n": 900, "t": "قطور نیوز ایتا", "city": "قطور", "posts": posts}])
+    assert out == {"ingested": 1}
+    ch = {(c["platform"], c["u"]): c for c in rp.channels("آذربایجان غربی")}
+    assert ("telegram", "ghoturnews") in ch and ch[("eitaa", "ghoturnews")]["status"] == "measured"
+    assert ch[("eitaa", "ghoturnews")]["median_views"]

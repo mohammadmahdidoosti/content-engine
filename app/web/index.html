@@ -233,7 +233,7 @@ async function research(){
   const cities = [...new Set(ch.map(c => c.city).filter(Boolean))];
   const best = key => usable.filter(c => ((c.analysis || {}).buyer_fit || {})[key] >= 2)
     .sort((a, b) => (b.analysis.buyer_fit[key] - a.analysis.buyer_fit[key]) || ((b.median_views || 0) - (a.median_views || 0))).slice(0, 12);
-  const chRow = c => `<tr><td><a href="https://t.me/${esc(c.u)}" target="_blank" rel="noopener">@${esc(c.u)}</a><div class="small muted">${esc((c.title || "").slice(0, 40))}</div></td>
+  const chRow = c => `<tr><td>${chLink(c)}<div class="small muted">${esc((c.title || "").slice(0, 40))}</div></td>
     <td>${esc(c.city || "–")}</td><td>${fa(c.members)}</td><td>${fa(c.median_views)}</td><td class="small">${esc(langOf(c) || "–")}</td>
     <td class="small">${esc(((c.analysis || {}).summary || c.error || "").slice(0, 150))}</td></tr>`;
   const anchors = (pr.anchors || []).map(a => `<div class="card" style="margin:0"><div class="pad">
@@ -273,7 +273,7 @@ async function research(){
         <select id="rsCity"><option value="">همه‌ی شهرها</option>${cities.map(l => `<option ${RS.city === l ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
       <div style="overflow:auto;max-height:600px"><table id="rsAll"></table></div></div>
     <div class="card"><header>گروه‌ها <span class="small muted">فقط فهرست؛ محتوای گروه بدون عضویت خوانده نمی‌شود</span></header>
-      <div class="pad chips">${groups.map(g => `<a class="chip" href="https://t.me/${esc(g.u)}" target="_blank" rel="noopener">${esc(g.title || g.u)} · ${fa(g.members)}</a>`).join("")}</div></div>`;
+      <div class="pad chips">${groups.map(g => `<a class="chip" href="${PFURL[g.platform || "telegram"]}${esc(g.u)}" target="_blank" rel="noopener">${esc(g.title || g.u)} · ${fa(g.members)}</a>`).join("")}</div></div>`;
   const drawAll = () => { const q = RS.q.trim();
     const rows = ch.filter(c => (!RS.lang || langOf(c) === RS.lang) && (!RS.city || c.city === RS.city) && c.kind !== "group"
       && (!q || (c.u + " " + (c.title || "") + " " + JSON.stringify(c.analysis || {})).includes(q)));
@@ -285,6 +285,9 @@ async function research(){
   document.querySelectorAll("[data-buyer]").forEach(b => b.onclick = () => { RS.buyer = b.dataset.buyer; research(); });
 }
 
+const PFURL = {telegram: "https://t.me/", eitaa: "https://eitaa.com/", rubika: "https://rubika.ir/", bale: "https://ble.ir/"};
+const PFNAME = {telegram: "", eitaa: "ایتا", rubika: "روبیکا", bale: "بله"};
+const chLink = c => `<a href="${PFURL[c.platform || "telegram"] || PFURL.telegram}${esc(c.u)}" target="_blank" rel="noopener">@${esc(c.u)}</a>${PFNAME[c.platform || "telegram"] ? ` <span class="badge">${PFNAME[c.platform]}</span>` : ""}`;
 let RSEG = "", RB2 = "کشاورز";
 function researchV2(pick, nav, d){
   const st = d.stats || {}, pr = d.profile.data, ch = d.channels || [];
@@ -327,7 +330,7 @@ function researchV2(pick, nav, d){
     <div class="card"><header>بهترین کانال‌ها برای هر گروه خریدار <span class="small muted">بر اساس سهم واقعی پست‌های مرتبط (نه حدس مدل)</span></header>
       <div class="pad chips">${Object.entries(BUYERS).map(([k, v]) => `<button class="chip ${RB2 === k ? "on" : ""}" data-b2="${k}">${v} (${fa(((sg.best_channels || {})[k] || []).length)})</button>`).join("")}</div>
       <div style="overflow:auto"><table><tr><th>کانال</th><th>شهر</th><th>سهم پست‌های مرتبط</th><th>بازدید معمول</th><th>عضو</th></tr>
-      ${best.map(c => `<tr><td><a href="https://t.me/${esc(c.u)}" target="_blank" rel="noopener">@${esc(c.u)}</a></td><td>${esc(c.city || "–")}</td><td>${fa(Math.round(c.share * 100))}٪</td><td>${fa(c.median_views)}</td><td>${fa(c.members)}</td></tr>`).join("") || '<tr><td colspan="5" class="muted">کانالی با سهم کافی پیدا نشد</td></tr>'}</table></div></div>
+      ${best.map(c => `<tr><td>${chLink(c)}</td><td>${esc(c.city || "–")}</td><td>${fa(Math.round(c.share * 100))}٪</td><td>${fa(c.median_views)}</td><td>${fa(c.members)}</td></tr>`).join("") || '<tr><td colspan="5" class="muted">کانالی با سهم کافی پیدا نشد</td></tr>'}</table></div></div>
     <div class="grid2">
       <div class="card"><header>ساعت انتشار و بازدید <span class="small muted">چند برابرِ انتظار، پست‌های این ساعت جزو ربع پربازدید کانال‌اند (۱ = معمولی، به وقت تهران)</span></header>
         <div class="pad" style="display:flex;align-items:flex-end;gap:4px;height:110px">${hours || '<span class="muted">داده کافی نیست</span>'}</div></div>
@@ -339,7 +342,7 @@ function researchV2(pick, nav, d){
       ${(pr.competitors || []).map(c => `<tr><td><a href="https://t.me/${esc(c.handle)}" target="_blank" rel="noopener">@${esc(c.handle)}</a></td><td>${fa(c.channels)}</td><td>${fa(c.ads)}</td><td class="small muted">${esc(c.sample)}</td></tr>`).join("") || '<tr><td class="muted">—</td></tr>'}</table></div></div>
     <div class="card"><header>سبد جدا: کانال‌های بیرون از استان <span class="small muted">نگه داشته شده برای بعد</span></header>
       <div class="pad">${outside.map(([k, v]) => `<details><summary><b>${esc(k)}</b> · ${fa(v.length)} کانال</summary><div style="overflow:auto"><table>
-        ${v.map(c => `<tr><td><a href="https://t.me/${esc(c.u)}" target="_blank" rel="noopener">@${esc(c.u)}</a></td><td class="small">${esc(c.place || "")}</td><td>${fa(c.members)}</td><td>${fa(c.median_views)}</td><td class="small muted">${esc(c.summary)}</td></tr>`).join("")}</table></div></details>`).join("") || "—"}</div></div>
+        ${v.map(c => `<tr><td>${chLink(c)}</td><td class="small">${esc(c.place || "")}</td><td>${fa(c.members)}</td><td>${fa(c.median_views)}</td><td class="small muted">${esc(c.summary)}</td></tr>`).join("")}</table></div></details>`).join("") || "—"}</div></div>
     <div class="grid2">
       <div class="card"><header>صنعت استان (کارگاه‌های ۱۰ نفر+، ۱۴۰۲)</header><div style="overflow:auto"><table><tr><th>فعالیت</th><th>کارگاه</th><th>شاغل</th></tr>
         ${(st.industry || []).slice(0, 10).map(x => `<tr><td class="small">${esc(x.name)}</td><td>${fa(x.workshops)}</td><td>${fa(x.employees)}</td></tr>`).join("")}</table></div></div>

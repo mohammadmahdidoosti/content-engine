@@ -135,7 +135,8 @@ def deepen(province: str, deadline: float, top: int = 50, pages: int = 6) -> dic
     with get_session() as db:
         rows = [c for c in db.query(ResearchChannel).filter(ResearchChannel.province == province,
                                                              ResearchChannel.status == "analyzed")
-                if ((c.analysis or {}).get("geo") or {}).get("scope") in LOCAL and not (c.metrics or {}).get("deep")]
+                if ((c.analysis or {}).get("geo") or {}).get("scope") in LOCAL and not (c.metrics or {}).get("deep")
+                and (c.platform or "telegram") == "telegram"]
         rows.sort(key=lambda c: -((c.metrics or {}).get("median_views") or 0))
         todo = [(c.id, c.username) for c in rows[:top]]
 
@@ -315,7 +316,7 @@ def synthesize_v2(province: str, mock: bool = False) -> dict:
         g = (c.analysis or {}).get("geo") or {}
         if g.get("scope") and g["scope"] not in LOCAL:
             outside[SCOPE_NAME.get(g["scope"], g["scope"])].append(
-                {"u": c.username, "title": c.title, "members": c.members, "place": g.get("place"),
+                {"u": c.username, "platform": c.platform or "telegram", "title": c.title, "members": c.members, "place": g.get("place"),
                  "median_views": (c.metrics or {}).get("median_views"), "summary": ((c.analysis or {}).get("summary") or "")[:160]})
     segs = defaultdict(list)
     for c in local:
@@ -349,7 +350,7 @@ def synthesize_v2(province: str, mock: bool = False) -> dict:
         best = {}
         for k in BUYER_RX:
             sc = sorted(chans, key=lambda c: (-((c.metrics or {}).get("buyer") or {}).get(k, 0), -((c.metrics or {}).get("median_views") or 0)))
-            best[k] = [{"u": c.username, "city": c.city, "share": ((c.metrics or {}).get("buyer") or {}).get(k, 0),
+            best[k] = [{"u": c.username, "platform": c.platform or "telegram", "city": c.city, "share": ((c.metrics or {}).get("buyer") or {}).get(k, 0),
                         "median_views": (c.metrics or {}).get("median_views"), "members": c.members}
                        for c in sc if fit_from_share(((c.metrics or {}).get("buyer") or {}).get(k, 0)) >= 2][:12]
         d["best_channels"] = best

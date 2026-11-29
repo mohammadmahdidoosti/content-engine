@@ -112,8 +112,12 @@ def ingest(province: str, platform: str, rows: list[dict]) -> dict:
         for r in rows:
             c = have.get(re.sub(r"[^A-Za-z0-9_.]", "", str(r.get("u") or "")).lower())
             ps = r.get("posts") or []
-            if c is None or c.kind == "group" or not ps:
+            if c is None or not ps:
                 continue
+            if c.kind == "group":          # گروه عمومی: متن پیام‌ها (شماره و آیدی افراد در مرورگر حذف شده) برای فهم دغدغه‌ها؛ بازدید ندارد
+                for p in ps:
+                    p["t"] = re.sub(r"(?:\+98|0)?9\d{9}|\d{7,}", "[شماره]", str(p.get("t") or ""))
+                    p["t"] = re.sub(r"@[A-Za-z0-9_]{4,}", "@…", p["t"])
             posts = []
             for p in ps:
                 ts = p.get("ts")
@@ -131,7 +135,7 @@ def ingest(province: str, platform: str, rows: list[dict]) -> dict:
                          "description": str(r.get("about") or "")[:400], "platform": platform}
             c.posts = [{"t": re.sub(r"\s+", " ", p["text"]).strip()[:500], "v": p["views"],
                         "ts": p["ts"].isoformat() if p["ts"] else None} for p in posts[-220:]]
-            if c.status in ("new", "error", "measured", None):
+            if c.status in ("new", "error", "measured", "skip", None):
                 c.status, c.error, c.measured_at = "measured", None, _now()
             n += 1
         db.commit()

@@ -267,9 +267,52 @@ def active_enough(c) -> bool:
     return (m.get("posts_per_day") or 0) >= 0.2 or (c.platform or "telegram") == "instagram"
 
 
-def analyze(province: str, deadline: float, limit: int = 30, mock: bool = False) -> dict:
-    from app.brain.llm import get_llm
+READ_SYSTEM = ("تو پژوهشگر بازار و رسانه‌ی محلی ایران هستی. از روی پست‌های اخیر یک کانال تلگرام محلی، مخاطبش را بشناس "
+               "تا فروشگاه «کاروان صنعت» (ابزار، کالای صنعتی، کشاورزی و ساختمانی) بداند با چه زبان و لنگر ذهنی‌ای با این "
+               "مخاطب حرف بزند. عدد داخل پرانتز بازدید هر پست نسبت به میانه‌ی کانال است (۲.۰× یعنی دو برابر معمول). "
+               "دقیق و مشخص بنویس؛ کلی‌گویی نکن. فقط چیزی بگو که از پست‌ها برمی‌آید. خروجی فقط JSON.")
+
+
+def analyze_model() -> str:
+    """مدل تحلیل کانال: از تنظیم research.analyze_model (بی‌نیاز به دیپلوی عوض می‌شود)، وگرنه مدل سبک پیش‌فرض."""
     from app.config import get_settings
+    from app.db.session import get_setting
+    return get_setting("research.analyze_model") or get_settings().llm_fast_model
+
+
+def read_channel(province, u, title, city, m, posts, model):
+    from app.brain.llm import get_llm
+    user = (f"کانال: @{u} — {title or ''} | شهر: {city or '?'} | استان: {province}\n"
+            f"توضیح کانال: {(m or {}).get('description', '')}\n"
+            f"پست‌های اخیر:\n{_posts_text(posts or [])}\n\nاسکیما: {ChannelRead.model_json_schema()}")
+    r = get_llm(model).generate_json(READ_SYSTEM, user, ChannelRead)
+    return r.data, (r.cost_usd or 0.0)
+
+
+def model_test(province: str, models: list[str], n: int = 12) -> dict:
+    """همان کانال‌ها (که قبلاً تحلیل شده‌اند) با چند مدل؛ خروجی کنار هم برای مقایسه‌ی کیفیت و هزینه. چیزی ذخیره نمی‌شود."""
+    from concurrent.futures import ThreadPoolExecutor
+    with get_session() as db:
+        rows = [(c.username, c.title, c.city, c.metrics, c.posts, c.analysis) for c in db.query(ResearchChannel).filter(
+            ResearchChannel.province == province, ResearchChannel.status == "analyzed", ResearchChannel.kind != "group")
+            .order_by(ResearchChannel.members.desc().nullslast()).limit(n * 3)][::3][:n]
+    out = {"channels": [r[0] for r in rows], "baseline": [r[5] for r in rows], "models": {}}
+    for model in models:
+        def go(r, model=model):
+            t = time.monotonic()
+            try:
+                d, cost = read_channel(province, r[0], r[1], r[2], r[3], r[4], model)
+                return {"ok": True, "cost": cost, "sec": round(time.monotonic() - t, 1), "data": d.model_dump()}
+            except Exception as e:  # noqa: BLE001
+                return {"ok": False, "error": str(e)[:200], "sec": round(time.monotonic() - t, 1)}
+        with ThreadPoolExecutor(max_workers=6) as ex:
+            res = list(ex.map(go, rows))
+        out["models"][model] = {"results": res, "cost": round(sum(x.get("cost") or 0 for x in res), 5),
+                                "ok": sum(1 for x in res if x["ok"]), "sec": round(sum(x["sec"] for x in res) / max(1, len(res)), 1)}
+    return out
+
+
+def analyze(province: str, deadline: float, limit: int = 30, mock: bool = False) -> dict:
     with get_session() as db:
         # فیلتر ارزان قبل از مدل: کانال مرده یا کم‌بازدید تحلیل نمی‌شود («low»)؛ فقط کانال‌های فعال به مدل می‌روند
         for c in db.query(ResearchChannel).filter(ResearchChannel.province == province, ResearchChannel.status == "measured"):
@@ -279,23 +322,16 @@ def analyze(province: str, deadline: float, limit: int = 30, mock: bool = False)
         todo = [(c.id, c.username, c.title, c.city, c.metrics, c.posts) for c in db.query(ResearchChannel).filter(
             ResearchChannel.province == province, ResearchChannel.status == "measured").limit(limit)]
     done, cost = 0, 0.0
-    system = ("تو پژوهشگر بازار و رسانه‌ی محلی ایران هستی. از روی پست‌های اخیر یک کانال تلگرام محلی، مخاطبش را بشناس "
-              "تا فروشگاه «کاروان صنعت» (ابزار، کالای صنعتی، کشاورزی و ساختمانی) بداند با چه زبان و لنگر ذهنی‌ای با این "
-              "مخاطب حرف بزند. عدد داخل پرانتز بازدید هر پست نسبت به میانه‌ی کانال است (۲.۰× یعنی دو برابر معمول). "
-              "دقیق و مشخص بنویس؛ کلی‌گویی نکن. فقط چیزی بگو که از پست‌ها برمی‌آید. خروجی فقط JSON.")
+    model = analyze_model()
     def one(item):
         cid, u, title, city, m, posts = item
         if time.monotonic() > deadline:
             return 0, 0.0
-        user = (f"کانال: @{u} — {title or ''} | شهر: {city or '?'} | استان: {province}\n"
-                f"توضیح کانال: {(m or {}).get('description', '')}\n"
-                f"پست‌های اخیر:\n{_posts_text(posts or [])}\n\nاسکیما: {ChannelRead.model_json_schema()}")
         try:
             if mock:
                 data, c_usd = ChannelRead(summary="نمونه", topics=["خبر"], usable=True), 0.0
             else:
-                r = get_llm(get_settings().llm_fast_model).generate_json(system, user, ChannelRead)
-                data, c_usd = r.data, (r.cost_usd or 0.0)
+                data, c_usd = read_channel(province, u, title, city, m, posts, model)
             with get_session() as db:
                 c = db.get(ResearchChannel, cid)
                 c.analysis, c.status, c.analyzed_at = data.model_dump(), "analyzed", _now()

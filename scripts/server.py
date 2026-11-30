@@ -385,6 +385,19 @@ def api_research_run(req, m):
     return {"started": True, "province": pv, "budget": budget}
 
 
+def api_research_model_test(req, m):
+    b = req.body()
+    models = [str(x)[:80] for x in (b.get("models") or [])][:5]
+    return _rp().model_test(str(b.get("province") or "")[:60], models, max(3, min(20, int(b.get("n") or 12))))
+
+
+def api_research_set_model(req, m):
+    b = req.body()
+    from app.db.session import set_setting
+    set_setting("research.analyze_model", str(b.get("model") or "")[:80])
+    return {"model": _rp().analyze_model()}
+
+
 def api_research_enrich(req, m):
     b = req.body()
     pv, budget = str(b.get("province") or "")[:60], max(120, min(3000, int(b.get("budget") or 1500)))
@@ -1235,7 +1248,7 @@ ROUTES = [
     ("POST", r"/api/assistant/ask", api_assistant_ask), ("GET", r"/api/assistant", api_assistant_stats),
     ("POST", r"/api/bots/setup", api_bots_setup),
     ("GET", r"/api/history", api_history), ("GET", r"/api/backtest", api_backtest), ("GET", r"/api/research", api_research_get), ("POST", r"/api/research/add", api_research_add), ("POST", r"/api/research/ingest", api_research_ingest), ("GET", r"/api/research/export_links", api_research_export_links), ("GET", r"/api/research/summary", lambda req, m: _rp().summary()),
-    ("POST", r"/api/research/run", api_research_run), ("POST", r"/api/research/synthesize", api_research_synth), ("POST", r"/api/research/enrich", api_research_enrich), ("POST", r"/api/history/run", api_history_run),
+    ("POST", r"/api/research/run", api_research_run), ("POST", r"/api/research/model_test", api_research_model_test), ("POST", r"/api/research/model", api_research_set_model), ("POST", r"/api/research/synthesize", api_research_synth), ("POST", r"/api/research/enrich", api_research_enrich), ("POST", r"/api/history/run", api_history_run),
     ("GET", r"/api/pricing", api_pricing_status), ("POST", r"/api/pricing/run", api_pricing_run),
     ("GET", r"/api/pricing/todo", api_pricing_todo),
     ("GET", r"/api/offline", api_offline), ("POST", r"/api/offline/import", api_offline_import),

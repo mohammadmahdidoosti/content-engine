@@ -293,8 +293,8 @@ let RSEG = "", RB2 = "کشاورز";
 function leadsCard(L){
   if (!L || !L.length) return "";
   const sup = L.filter(x => x.kind !== "گروه تخصصی"), grp = L.filter(x => x.kind === "گروه تخصصی");
-  const tb = xs => `<div style="overflow:auto;max-height:420px"><table><tr><th>امتیاز</th><th>منبع</th><th>شهر</th><th>نام</th><th>اندازه</th><th>نشانه‌ها</th><th>یادداشت</th></tr>
-    ${xs.map(x => `<tr><td><b>${fa(x.score ?? "")}</b></td><td class="small">${esc(x.source)}</td><td>${esc(x.city)}</td><td>${/^https?:/.test(x.ref) ? `<a href="${esc(x.ref)}" target="_blank" rel="noopener">${esc(x.name)}</a>` : esc(x.name)}</td><td>${fa(x.size ?? "")}</td><td class="small">${esc(x.signals)}</td><td class="small muted">${esc(x.note)}</td></tr>`).join("")}</table></div>`;
+  const tb = xs => `<div style="overflow:auto;max-height:420px"><table><tr><th>امتیاز</th><th>منبع</th><th>شهر</th><th>نام</th><th>اندازه</th><th>نشانه‌ها</th><th>تلفن کسب‌وکار</th><th>یادداشت</th></tr>
+    ${xs.map(x => `<tr><td><b>${fa(x.score ?? "")}</b></td><td class="small">${esc(x.source)}</td><td>${esc(x.city)}</td><td>${/^https?:/.test(x.ref) ? `<a href="${esc(x.ref)}" target="_blank" rel="noopener">${esc(x.name)}</a>` : esc(x.name)}</td><td>${fa(x.size ?? "")}</td><td class="small">${esc(x.signals)}</td><td class="small" dir="ltr">${esc(x.phone || "")}</td><td class="small muted">${esc(x.note)}${x.links ? `<div>${String(x.links).split(" ").filter(Boolean).slice(0, 6).map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">آگهی ${fa(i + 1)}</a>`).join(" · ")}</div>` : ""}</td></tr>`).join("")}</table></div>`;
   return `<div class="card"><header>لیدها <span class="small muted">تأمین‌کننده ${fa(sup.length)} · گروه تخصصی ${fa(grp.length)} — فقط خواندن؛ تماس و عضویت با تصمیم شما</span></header>
     ${sup.length ? `<details class="pad" open><summary>تأمین‌کننده‌ها (فروشگاه، پخش، نمایندگی)</summary>${tb(sup)}</details>` : ""}
     ${grp.length ? `<details class="pad"><summary>گروه‌های تخصصی (هشدار تقاضا)</summary>${tb(grp)}</details>` : ""}</div>`;

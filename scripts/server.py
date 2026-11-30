@@ -356,7 +356,7 @@ def api_research_leads(req, m):
     from app.research import leads
     if req.command == "POST":
         b = req.body()
-        return leads.add(str(b.get("province") or "")[:60], b.get("rows") or [])
+        return leads.add(str(b.get("province") or "")[:60], b.get("rows") or [], str(b.get("replace_source") or "")[:20])
     return {"leads": leads.get(str(req.q("p") or "")[:60])}
 
 

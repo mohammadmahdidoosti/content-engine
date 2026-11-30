@@ -716,3 +716,11 @@ def test_research_leads_roundtrip():
     assert r["total"] >= 1
     assert "[شماره]" in leads.get("زنجان")[0]["note"]
     assert "پخش ابزار" in export.table("زنجان", "leads").decode("utf-8-sig")
+
+
+def test_research_leads_replace_source():
+    from app.research import leads
+    leads.add("قم", [{"kind": "تأمین‌کننده", "source": "divar", "ref": "a1"}, {"kind": "تأمین‌کننده", "source": "eitaa", "ref": "e1"}])
+    r = leads.add("قم", [{"kind": "تأمین‌کننده", "source": "divar", "ref": "shop1", "phone": "02532000000"}], replace_source="divar")
+    refs = {x["ref"] for x in leads.get("قم")}
+    assert refs == {"e1", "shop1"} and r["total"] == 2

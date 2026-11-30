@@ -442,7 +442,12 @@ def run(province: str, budget_sec: int = 600, mock: bool = False, min_members: i
             if (c.error or "").startswith("analysis") and c.posts:
                 c.status, c.error = "measured", None
         db.commit()
+    from app.db.session import get_setting
+    cap = float(get_setting("research.cost_cap") or 1.5)     # سقف هزینه‌ی مدل برای هر استان در هر اجرا (دلار)
     while time.monotonic() < deadline:
+        if out["cost_usd"] > cap:
+            log.warning("سقف هزینه‌ی تحلیل %s (%.2f$) پر شد؛ توقف", province, cap)
+            analyze_too = False
         m = measure(province, deadline, min_members=min_members, limit=40)
         a = analyze(province, deadline, limit=48, mock=mock) if analyze_too else {"analyzed": 0, "cost_usd": 0.0}
         out["measured"] += m["measured"]

@@ -63,6 +63,16 @@ def _format_validation_error(e: ValidationError) -> str:
     return "\n".join(lines)
 
 
+def _approved() -> dict:
+    """تنظیم openrouter.approved: {model: [provider endpoints تست‌شده]} — ترافیک فقط به providerهای تست‌شده می‌رود."""
+    try:
+        from app.db.session import get_setting
+        v = get_setting("openrouter.approved")
+        return (json.loads(v) if isinstance(v, str) else v) or {}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 class OpenRouterLLM:
     def __init__(self, model: str | None = None):
         s = get_settings()
@@ -70,6 +80,15 @@ class OpenRouterLLM:
             raise LLMError("OPENROUTER_API_KEY در فایل .env تنظیم نشده است.")
         self.model = model or s.llm_model
         self.settings = s
+        # «model@provider» یعنی فقط همان provider (برای تست provider)؛ وگرنه اگر برای مدل فهرست تأییدشده داریم، ارزان‌ترینِ همان‌ها
+        self.provider: dict = {"require_parameters": True}
+        if "@" in self.model:
+            self.model, pin = self.model.split("@", 1)
+            self.provider.update({"only": [pin], "allow_fallbacks": False})
+        else:
+            approved = _approved().get(self.model)
+            if approved:
+                self.provider.update({"only": approved, "sort": "price", "allow_fallbacks": True})
         self.client = OpenAI(
             api_key=s.openrouter_api_key,
             base_url=s.openrouter_base_url,
@@ -81,7 +100,7 @@ class OpenRouterLLM:
     def _call(self, messages: list[dict]):
         extra_body: dict = {
             # فقط providerهایی که response_format را پشتیبانی می‌کنند
-            "provider": {"require_parameters": True},
+            "provider": self.provider,
             "usage": {"include": True},
         }
         if self.settings.llm_reasoning_effort:

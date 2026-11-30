@@ -16,6 +16,8 @@ TABLES = ("ideas", "channels", "anchors", "cities", "platforms", "outside", "sum
 PF = {"telegram": "تلگرام", "eitaa": "ایتا", "rubika": "روبیکا", "bale": "بله", "instagram": "اینستاگرام"}
 SCOPE = {"city": "بومی شهر", "province": "بومی استان", "other_province": "استان دیگر", "iraq_kurdistan": "اقلیم کردستان عراق",
          "national": "سراسری", "foreign": "خارجی"}
+STATUS = {"analyzed": "تحلیل‌شده", "low": "کم‌بازدید/مرده (نگه داشته شده)", "measured": "اندازه‌گیری‌شده", "new": "در صف",
+          "error": "خطا/بدون پیش‌نمایش", "skip": "گروه (خوانده نشد)"}
 BUY = ("کشاورز", "کارگاه_صنعتی", "ساختمان_پیمانکار", "تعمیرکار_فنی", "کارجو")
 
 
@@ -80,7 +82,7 @@ def table(province: str, name: str) -> bytes:
                          q.get("score"), " · ".join(q.get("flags") or []), m.get("last_post_days"), seg,
                          (Q.dialect(c) or "") if seg == "کردی‌زبان" else "",
                          *[((m.get("buyer") or {}).get(b)) for b in BUY], (a.get("language") or "")[:120],
-                         (a.get("summary") or "")[:300], c.status])
+                         (a.get("summary") or "")[:300], STATUS.get(c.status, c.status)])
         return _csv(rows)
     if name == "anchors":
         rows = [["گروه زبانی", "لنگر", "چرا", "فصل", "ایده‌ی آگهی", "نمونه‌ی جمله‌ی آگهی", "واژه‌ها", "پست شاهد", "کانال شاهد",

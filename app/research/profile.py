@@ -503,3 +503,23 @@ def provinces() -> list[dict]:
         prof = {p.province: p.updated_at for p in db.query(ResearchProfile).all()}
     return [{"province": p, "channels": c, "analyzed": an.get(p, 0),
              "profile_at": prof[p].isoformat() if prof.get(p) else None} for p, c in n.most_common()]
+
+
+# اسم شهرهایی که کلمه‌ی عام هم هستند؛ فقط وقتی به‌عنوان کلمه‌ی جدا در عنوان آمده باشند پذیرفته می‌شوند
+GENERIC_CITIES = {"آباد", "ریز", "مهر", "بنک", "شنبه", "کلمه", "تخت", "فین", "حر", "بار", "راز", "زیارت", "آوا", "قاضی", "سوق", "باشت", "لنده",
+                  "سرو", "نیر", "انار", "بم", "کیان", "بن", "کاج", "منج", "دشتک", "سده", "ایج", "اهل", "مود", "ارسک", "گشت", "سوران",
+                  "محمدی", "خور", "رباط", "سطر", "توحید", "میمه", "شباب", "مزرعه", "قدس", "گلستان", "نور", "سامان", "داران", "دهق"}
+
+
+def fix_generic_cities() -> dict:
+    """برچسب شهرِ اشتباه از تطبیق زیررشته‌ای (مثلاً «...آباد» → شهر «آباد») را پاک می‌کند."""
+    fixed = 0
+    with get_session() as db:
+        for c in db.query(ResearchChannel).filter(ResearchChannel.city.in_(GENERIC_CITIES)):
+            t = " " + re.sub(r"[|_.\-:،,()#@]", " ", (c.title or "").replace("ي", "ی").replace("ك", "ک")) + " "
+            if f" {c.city} " not in t:
+                c.city = None
+                fixed += 1
+        db.commit()
+    return {"fixed": fixed}
+

@@ -12,7 +12,7 @@ from app.db.session import get_session, get_setting, set_setting
 from app.research import quality as Q
 from app.research.profile import URLS, ResearchChannel, ResearchProfile, province_stats
 
-TABLES = ("channels", "anchors", "cities", "platforms", "outside", "summary")
+TABLES = ("ideas", "channels", "anchors", "cities", "platforms", "outside", "summary")
 PF = {"telegram": "تلگرام", "eitaa": "ایتا", "rubika": "روبیکا", "bale": "بله", "instagram": "اینستاگرام"}
 SCOPE = {"city": "بومی شهر", "province": "بومی استان", "other_province": "استان دیگر", "iraq_kurdistan": "اقلیم کردستان عراق",
          "national": "سراسری", "foreign": "خارجی"}
@@ -48,6 +48,10 @@ def _seg(c) -> str:
 def table(province: str, name: str) -> bytes:
     if name not in TABLES:
         raise ValueError("table")
+    if name == "ideas":
+        from app.research.profile import ideas
+        d = ideas(province)
+        return _csv([d["cols"]] + d["ideas"])
     with get_session() as db:
         p = db.get(ResearchProfile, province)
         data = (p.data if p else None) or {}

@@ -523,3 +523,18 @@ def fix_generic_cities() -> dict:
         db.commit()
     return {"fixed": fixed}
 
+
+
+IDEA_COLS = ["#", "ایده", "محصول کاروان", "شاهد از داده", "کجا", "قالب", "پیام نمونه", "معیار موفقیت"]
+
+
+def ideas(province: str) -> dict:
+    """ایده‌های تست عملی و گزارش دستی هر استان (app/data/research_ideas.json؛ از docs/research ساخته می‌شود)."""
+    import json
+    from pathlib import Path
+    f = Path(__file__).resolve().parents[1] / "data" / "research_ideas.json"
+    try:
+        d = json.loads(f.read_text(encoding="utf-8")).get(province) or {}
+    except (OSError, ValueError):
+        d = {}
+    return {"cols": IDEA_COLS, "ideas": d.get("ideas") or [], "report": d.get("report") or ""}

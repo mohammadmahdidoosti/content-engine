@@ -290,6 +290,14 @@ const ECON_N = {کشاورز: "کشاورزی", کارگاه_صنعتی: "صنع
 const PFNAME = {telegram: "", eitaa: "ایتا", rubika: "روبیکا", bale: "بله", instagram: "اینستاگرام"};
 const chLink = c => `<a href="${PFURL[c.platform || "telegram"] || PFURL.telegram}${esc(c.u)}" target="_blank" rel="noopener">@${esc(c.u)}</a>${PFNAME[c.platform || "telegram"] ? ` <span class="badge">${PFNAME[c.platform]}</span>` : ""}`;
 let RSEG = "", RB2 = "کشاورز";
+function ideasCard(I){
+  if (!I || !(I.ideas || []).length) return "";
+  return `<div class="card"><header>ایده‌های تست عملی این استان <span class="small muted">${fa(I.ideas.length)} ایده · هر ردیف: کار، محصول، شاهد، جا، قالب، متن نمونه، معیار — هنوز تست نشده‌اند</span></header>
+    <div class="pad"><input type="search" id="idQ" placeholder="جست‌وجو در ایده‌ها (مثلاً هواشناسی، قسط، روبیکا)"></div>
+    <div style="overflow:auto;max-height:640px"><table id="idT"><tr>${I.cols.map(c => `<th>${esc(c)}</th>`).join("")}</tr>
+    ${I.ideas.map((r, i) => `<tr data-i="${i}">${r.map((x, j) => `<td class="${j === 3 || j === 7 ? "small muted" : j === 6 ? "small" : ""}" style="vertical-align:top;${j === 1 ? "min-width:220px;font-weight:600" : j === 6 ? "min-width:220px" : ""}">${esc(x)}</td>`).join("")}</tr>`).join("")}</table></div>
+    ${I.report ? `<details class="pad"><summary>گزارش کامل استان (زبان، لنگرها، کانال‌ها، ساعت، ریسک‌ها)</summary><div class="small" style="white-space:pre-wrap;line-height:1.9;margin-top:8px">${esc(I.report)}</div></details>` : ""}</div>`;
+}
 function researchV2(pick, nav, d){
   const st = d.stats || {}, pr = d.profile.data, ch = d.channels || [];
   const segs = Object.keys(pr.segments || {}); if (!segs.includes(RSEG)) RSEG = segs[0] || "";
@@ -313,7 +321,7 @@ function researchV2(pick, nav, d){
   const hours = Object.entries(hl).map(([h, v]) => `<div title="ساعت ${fa(h)}: ×${fa(v)}" style="display:flex;flex-direction:column;align-items:center;gap:2px">
      <div style="width:14px;height:${Math.round(70 * v / hmax)}px;background:${v >= 1.1 ? "var(--accent)" : "var(--line)"};border-radius:3px"></div><span class="small">${fa(h)}</span></div>`).join("");
   const outside = Object.entries(pr.outside || {});
-  $("#view").innerHTML = nav + `
+  $("#view").innerHTML = nav + ideasCard(d.ideas) + `
     <div class="stats">
       <div class="stat"><b>${fa(st.urban_pop_1395)}</b><span>جمعیت شهری (۱۳۹۵) · ${fa((st.cities_10k || []).length)} شهر بالای ۱۰ هزار</span></div>
       <div class="stat"><b>${fa(pr.local_channels)}</b><span>کانال بومی · ${fa(outside.reduce((s, [, v]) => s + v.length, 0))} در سبد جدا · ${fa(pr.deep_channels)} با پست‌های چندماهه</span></div>
@@ -364,8 +372,8 @@ function researchV2(pick, nav, d){
           · پلتفرم‌ها: ${Object.entries((pr.quality || {}).platforms || {}).map(([k, n]) => `${PFNAME[k] || "تلگرام"} ${fa(n)}`).join("، ")}</div>
         <div style="overflow:auto;max-height:300px"><table>${((pr.quality || {}).suspect || []).map(c => `<tr><td>${chLink(c)}</td><td>${esc(c.city || "")}</td><td>${fa(c.members)} عضو / ${fa(c.median_views)} بازدید</td><td class="small muted">${esc((c.flags || []).join(" · "))}</td></tr>`).join("")}</table></div></div>
     </div>
-    <div class="card"><header>گوگل‌شیت این استان <span class="small muted">هر فرمول را در خانه‌ی A1 برگه‌ی هم‌نامش در گوگل‌شیت بچسبانید؛ داده خودکار به‌روز می‌شود</span></header>
-      <div class="pad" id="gsLinks"><button class="ghost sm" id="gsMake">نمایش فرمول‌ها</button></div></div>
+    <div class="card"><header>گوگل‌شیت <span class="small muted">برای شیت اصلی «پژوهش استان‌ها» فقط «کپی کلید» را بزنید و در خانه‌ی B2 برگه‌ی «تنظیمات» بچسبانید؛ برای شیت جدا هر فرمول را در A1 برگه‌ی هم‌نامش</span></header>
+      <div class="pad inline" id="gsLinks"><button class="ghost sm" id="gsKey">کپی کلید شیت</button><button class="ghost sm" id="gsMake">فرمول‌های این استان</button></div></div>
     <div class="card"><header>سبد جدا: کانال‌های بیرون از استان <span class="small muted">نگه داشته شده برای بعد</span></header>
       <div class="pad">${outside.map(([k, v]) => `<details><summary><b>${esc(k)}</b> · ${fa(v.length)} کانال</summary><div style="overflow:auto"><table>
         ${v.map(c => `<tr><td>${chLink(c)}</td><td class="small">${esc(c.place || "")}</td><td>${fa(c.members)}</td><td>${fa(c.median_views)}</td><td class="small muted">${esc(c.summary)}</td></tr>`).join("")}</table></div></details>`).join("") || "—"}</div></div>
@@ -374,7 +382,10 @@ function researchV2(pick, nav, d){
         ${(st.industry || []).slice(0, 10).map(x => `<tr><td class="small">${esc(x.name)}</td><td>${fa(x.workshops)}</td><td>${fa(x.employees)}</td></tr>`).join("")}</table></div></div>
       <div class="card"><header>شهرهای بالای ۱۰ هزار نفر (۱۳۹۵)</header><div class="pad chips">${(st.cities_10k || []).map(c => `<span class="chip">${esc(c[0])} ${fa(Math.round(c[1] / 1000))}هزار</span>`).join("")}</div></div>
     </div>`;
-  const GSN = {summary: "خلاصه", channels: "کانال‌ها", anchors: "لنگرها", cities: "شهرها", platforms: "پلتفرم‌ها", outside: "سبد جدا"};
+  $("#gsKey").onclick = async () => { const r = await api("/api/research/export_links?p=" + encodeURIComponent(pick)); copy(r.key); $("#gsKey").textContent = "کلید کپی شد ✓"; };
+  const IQ = () => { const q = ($("#idQ").value || "").trim(); document.querySelectorAll("#idT tr[data-i]").forEach(tr => tr.style.display = !q || tr.textContent.includes(q) ? "" : "none"); };
+  if ($("#idQ")) $("#idQ").oninput = IQ;
+  const GSN = {ideas: "ایده‌ها", summary: "خلاصه", channels: "کانال‌ها", anchors: "لنگرها", cities: "شهرها", platforms: "پلتفرم‌ها", outside: "سبد جدا"};
   $("#gsMake").onclick = async () => {
     const r = await api("/api/research/export_links?p=" + encodeURIComponent(pick));
     $("#gsLinks").innerHTML = Object.entries(GSN).map(([t, n]) => `<div class="inline" style="margin:4px 0"><b style="min-width:90px">${n}</b>

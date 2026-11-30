@@ -349,7 +349,7 @@ def api_research_get(req, m):
     rp = _rp()
     if not pv:
         return {"provinces": rp.provinces()}
-    return {**rp.status(pv), "channels": rp.channels(pv), "profile": rp.profile(pv), "stats": rp.province_stats(pv)}
+    return {**rp.status(pv), "channels": rp.channels(pv), "profile": rp.profile(pv), "stats": rp.province_stats(pv), "ideas": rp.ideas(pv)}
 
 
 def api_research_add(req, m):
@@ -1181,7 +1181,8 @@ def api_research_export_links(req, m):
     k = rx.export_key(rotate=req.q("rotate") == "1")
     base = (get_settings().public_base_url or "").rstrip("/")
     from urllib.parse import quote
-    return {"province": pv, "links": {t: f"{base}/x/research.csv?p={quote(pv)}&t={t}&k={k}" for t in rx.TABLES}}
+    return {"province": pv, "key": k, "base": f"{base}/x/research.csv",
+            "links": {t: f"{base}/x/research.csv?p={quote(pv)}&t={t}&k={k}" for t in rx.TABLES}}
 
 
 def public_bot(req, m):

@@ -88,6 +88,11 @@ SCOPE_NAME = {"city": "بومی شهر", "province": "بومی استان", "oth
 LOCAL = ("city", "province")
 
 
+def analyze_model():
+    from app.research.profile import analyze_model as _m
+    return _m()
+
+
 def geo_tag(province: str, deadline: float, batch: int = 25, mock: bool = False, redo: bool = False) -> dict:
     from app.brain.llm import get_llm
     from app.config import get_settings
@@ -114,7 +119,7 @@ def geo_tag(province: str, deadline: float, batch: int = 25, mock: bool = False,
             text = "\n".join(f"[{r[0]}] @{r[1]} — {r[2] or ''} | شهر حدسی: {r[3] or '?'} | توضیح: {(r[4] or '')[:160]} | خلاصه: {(r[5] or '')[:220]}"
                              for r in chunk)
             try:
-                res = get_llm(get_settings().llm_fast_model).generate_json(system, text + f"\n\nاسکیما: {GeoBatch.model_json_schema()}", GeoBatch)
+                res = get_llm(analyze_model()).generate_json(system, text + f"\n\nاسکیما: {GeoBatch.model_json_schema()}", GeoBatch)
                 items = res.data.items
             except Exception as e:  # noqa: BLE001
                 log.warning("geo ناموفق: %s", e)

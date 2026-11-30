@@ -377,8 +377,10 @@ def api_research_run(req, m):
             ps = _rp().provinces_with_channels()
             if an:                 # با تحلیل: استان‌هایی که کانال اندازه‌گرفته‌ی تحلیل‌نشده دارند
                 ps = list(dict.fromkeys(ps + _rp().provinces_with_channels("measured")))
-            for p in ps:
-                _rp().run(p, budget, mock=MOCK, min_members=mm, analyze_too=an)
+            from concurrent.futures import ThreadPoolExecutor
+            par = max(1, min(6, int(b.get("parallel") or 1)))      # چند استان هم‌زمان
+            with ThreadPoolExecutor(max_workers=par) as ex:
+                list(ex.map(lambda p: _rp().run(p, budget, mock=MOCK, min_members=mm, analyze_too=an), ps))
         _bg(_all)
     else:
         _bg(lambda: _rp().run(pv, budget, mock=MOCK, min_members=mm, analyze_too=an))
@@ -394,8 +396,11 @@ def api_research_model_test(req, m):
 def api_research_set_model(req, m):
     b = req.body()
     from app.db.session import set_setting
-    set_setting("research.analyze_model", str(b.get("model") or "")[:80])
-    return {"model": _rp().analyze_model()}
+    if "model" in b:
+        set_setting("research.analyze_model", str(b.get("model") or "")[:80])
+    if b.get("workers"):
+        set_setting("research.workers", str(int(b["workers"])))
+    return {"model": _rp().analyze_model(), "workers": _rp().workers()}
 
 
 def api_llm_approved(req, m):

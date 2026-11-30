@@ -273,6 +273,15 @@ READ_SYSTEM = ("تو پژوهشگر بازار و رسانه‌ی محلی ای�
                "دقیق و مشخص بنویس؛ کلی‌گویی نکن. فقط چیزی بگو که از پست‌ها برمی‌آید. خروجی فقط JSON.")
 
 
+def workers() -> int:
+    """هم‌زمانی تحلیل هر استان؛ از تنظیم research.workers (بدون دیپلوی عوض می‌شود)."""
+    from app.db.session import get_setting
+    try:
+        return max(1, min(64, int(get_setting("research.workers") or ANALYZE_WORKERS)))
+    except (TypeError, ValueError):
+        return ANALYZE_WORKERS
+
+
 def analyze_model() -> str:
     """مدل تحلیل کانال: از تنظیم research.analyze_model (بی‌نیاز به دیپلوی عوض می‌شود)، وگرنه مدل سبک پیش‌فرض."""
     from app.config import get_settings
@@ -346,7 +355,7 @@ def analyze(province: str, deadline: float, limit: int = 30, mock: bool = False)
                 db.commit()
             return 0, 0.0
     from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(max_workers=1 if mock else ANALYZE_WORKERS) as ex:
+    with ThreadPoolExecutor(max_workers=1 if mock else workers()) as ex:
         res = list(ex.map(one, todo))
     done, cost = sum(r[0] for r in res), sum(r[1] for r in res)
     return {"analyzed": done, "cost_usd": round(cost, 4)}

@@ -475,20 +475,25 @@ def api_research_enrich(req, m):
 
 
 def api_research_season(req, m):
-    """شاهد فصلی: پست‌های ۱۲ ماه گذشته‌ی کانال‌های بومی بیشتر (top) خوانده و جمع‌بندی دوباره ساخته می‌شود."""
+    """شاهد فصلی: پست‌های ۱۲ ماه گذشته‌ی کانال‌های بومی بیشتر (top) خوانده و جمع‌بندی دوباره ساخته می‌شود.
+    کانال‌هایی که قبلاً خوانده شده‌اند (metrics.year) دوباره خوانده نمی‌شوند؛ چند استان هم‌زمان (parallel)."""
     b = req.body()
     from app.research import enrich
+    from concurrent.futures import ThreadPoolExecutor
     pv, top = str(b.get("province") or "")[:60], max(10, min(200, int(b.get("top") or 80)))
+    par, wk = max(1, min(4, int(b.get("parallel") or 3))), max(1, min(8, int(b.get("workers") or 6)))
     ps = _rp().provinces_with_channels("analyzed") if pv == "*" else [pv]
+    def one(p):
+        try:
+            enrich.deepen_year(p, time.monotonic() + 900, top=top, workers=wk)
+            enrich.synthesize_v2(p, mock=MOCK)
+        except Exception:  # noqa: BLE001
+            log.exception("season %s", p)
     def _all():
-        for p in ps:
-            try:
-                enrich.deepen_year(p, time.monotonic() + 900, top=top)
-                enrich.synthesize_v2(p, mock=MOCK)
-            except Exception:  # noqa: BLE001
-                log.exception("season %s", p)
+        with ThreadPoolExecutor(max_workers=par) as ex:
+            list(ex.map(one, ps))
     _bg(_all)
-    return {"started": True, "provinces": len(ps), "top": top}
+    return {"started": True, "provinces": len(ps), "top": top, "parallel": par, "workers": wk}
 
 
 def api_research_synth(req, m):

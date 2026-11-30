@@ -179,7 +179,7 @@ def deepen(province: str, deadline: float, top: int = 50, pages: int = 6) -> dic
             db.commit()
         return 1
     from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(max_workers=4) as ex:
+    with ThreadPoolExecutor(max_workers=max(1, min(8, workers))) as ex:
         n = sum(ex.map(lambda x: one(*x), todo))
     return {"deepened": n}
 
@@ -232,7 +232,7 @@ def _lift(flags: list[bool]) -> float | None:
     """سهم پست‌ها در ربع پربازدید هر کانال، نسبت به ۲۵٪ مورد انتظار. ۱ = معمولی، ۱.۴ = ۴۰٪ بیشتر از انتظار در پربازدیدها."""
     return round((sum(flags) / len(flags)) / 0.25, 2) if len(flags) >= 10 else None
 
-def deepen_year(province: str, deadline: float, top: int = 25, points: int = 12) -> dict:
+def deepen_year(province: str, deadline: float, top: int = 25, points: int = 12, workers: int = 4) -> dict:
     """برای پربازدیدترین کانال‌های بومی: یک صفحه از هر ماهِ ۱۲ ماه گذشته (با پرش روی شماره‌ی پست)،
     تا لنگرهای فصلی (سمپاشی بهار، آبیاری تابستان، برداشت پاییز) هم از داده دربیاید، نه فقط ماه‌های اخیر."""
     from app.channels.telegram import fetch_telegram
@@ -275,7 +275,7 @@ def deepen_year(province: str, deadline: float, top: int = 25, points: int = 12)
             db.commit()
         return 1
     from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(max_workers=4) as ex:
+    with ThreadPoolExecutor(max_workers=max(1, min(8, workers))) as ex:
         n = sum(ex.map(lambda x: one(*x), todo))
     return {"deepened": n}
 

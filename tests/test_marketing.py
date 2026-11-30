@@ -697,3 +697,14 @@ def test_research_instagram_ingest(tmp_path, monkeypatch):
         assert g.metrics["last_post_days"] == 0 and g.posts[0].get("l") is not None
         assert not Q.quality(g)["suspect"]
         assert Q.quality(f)["suspect"]
+
+
+def test_research_export_all_xlsx(tmp_path):
+    import io as _io
+    from openpyxl import load_workbook
+    from app.research import profile as P, export as X
+    P.add("استان‌ایکس", [{"u": "chan_one", "t": "کانال یک", "n": 500, "city": "شهر"}])
+    wb = load_workbook(_io.BytesIO(X.all_channels_xlsx()))
+    assert "خلاصه" in wb.sheetnames and "استان‌ایکس" in wb.sheetnames
+    ws = wb["استان‌ایکس"]
+    assert ws.cell(1, 1).value == "پلتفرم" and ws.max_row >= 2

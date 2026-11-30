@@ -73,7 +73,7 @@ def table(province: str, name: str) -> bytes:
         for c in sorted(chans, key=lambda c: -((c.metrics or {}).get("median_views") or 0)):
             m, a = c.metrics or {}, c.analysis or {}
             g = a.get("geo") or {}
-            q = Q.quality(c) if c.status == "analyzed" else {"score": None, "flags": [], "ad_view_ratio": None}
+            q = Q.quality(c) if c.metrics else {"score": None, "flags": [], "ad_view_ratio": None}
             pf = c.platform or "telegram"
             seg = _seg(c) if c.status == "analyzed" else ""
             rows.append([PF.get(pf, pf), URLS.get(pf, URLS["telegram"]) + c.username, (c.title or "")[:120],
@@ -132,3 +132,44 @@ def table(province: str, name: str) -> bytes:
         rows += [["فرضیه", h] for h in s.get("hypotheses") or []] + [["پرهیز", h] for h in s.get("avoid") or []] + [[]]
     rows += [["سفارش‌های ما از این استان", ""]] + [[d.get("plan"), d.get("orders")] for d in data.get("demand") or []]
     return _csv(rows)
+
+
+def all_channels_xlsx() -> bytes:
+    """همه‌ی کانال‌های همه‌ی استان‌ها: برگه‌ی «خلاصه» + یک برگه برای هر استان (راست‌به‌چپ، با فیلتر)."""
+    import csv as _csv_mod
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from app.research.profile import provinces
+    wb = Workbook()
+    summ = wb.active
+    summ.title = "خلاصه"
+    summ.sheet_view.rightToLeft = True
+    summ.append(["استان", "همه", "تحلیل‌شده", "کم‌بازدید/مرده", "مشکوک (برچسب)", "تلگرام", "روبیکا", "ایتا", "اینستاگرام", "بله"])
+    head_fill = PatternFill("solid", fgColor="1F6F4A")
+    for p in [x["province"] for x in provinces()]:
+        rows = list(_csv_mod.reader(io.StringIO(table(p, "channels").decode("utf-8"))))
+        if len(rows) < 2:
+            continue
+        ws = wb.create_sheet(p[:31])
+        ws.sheet_view.rightToLeft = True
+        for r in rows:
+            ws.append([int(x) if x.isdigit() else x for x in r])
+        for c in ws[1]:
+            c.font, c.fill = Font(bold=True, color="FFFFFF"), head_fill
+        ws.freeze_panes = "A2"
+        ws.auto_filter.ref = ws.dimensions
+        for col, w in zip("ABCDEFGHIJKLMN", [10, 34, 30, 7, 12, 11, 14, 9, 10, 8, 8, 10, 10, 30]):
+            ws.column_dimensions[col].width = w
+        hdr = rows[0]
+        i_pf, i_st, i_fl = hdr.index("پلتفرم"), hdr.index("وضعیت"), hdr.index("هشدارها")
+        body = rows[1:]
+        cnt = lambda k, v: sum(1 for r in body if r[k] == v)
+        summ.append([p, len(body), cnt(i_st, STATUS["analyzed"]), cnt(i_st, STATUS["low"]),
+                     sum(1 for r in body if "خریدنی" in r[i_fl] or "فیک" in r[i_fl]),
+                     cnt(i_pf, "تلگرام"), cnt(i_pf, "روبیکا"), cnt(i_pf, "ایتا"), cnt(i_pf, "اینستاگرام"), cnt(i_pf, "بله")])
+    for c in summ[1]:
+        c.font, c.fill = Font(bold=True, color="FFFFFF"), head_fill
+    summ.column_dimensions["A"].width = 24
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()

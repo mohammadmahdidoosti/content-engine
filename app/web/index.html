@@ -373,7 +373,7 @@ function researchV2(pick, nav, d){
         <div style="overflow:auto;max-height:300px"><table>${((pr.quality || {}).suspect || []).map(c => `<tr><td>${chLink(c)}</td><td>${esc(c.city || "")}</td><td>${fa(c.members)} عضو / ${fa(c.median_views)} بازدید</td><td class="small muted">${esc((c.flags || []).join(" · "))}</td></tr>`).join("")}</table></div></div>
     </div>
     <div class="card"><header>گوگل‌شیت <span class="small muted">برای شیت اصلی «پژوهش استان‌ها» فقط «کپی کلید» را بزنید و در خانه‌ی B2 برگه‌ی «تنظیمات» بچسبانید؛ برای شیت جدا هر فرمول را در A1 برگه‌ی هم‌نامش</span></header>
-      <div class="pad inline" id="gsLinks"><button class="ghost sm" id="gsKey">کپی کلید شیت</button><button class="ghost sm" id="gsMake">فرمول‌های این استان</button></div></div>
+      <div class="pad inline" id="gsLinks"><button class="ghost sm" id="gsKey">کپی کلید شیت</button><button class="ghost sm" id="xlAll">دانلود همه‌ی کانال‌ها (اکسل، ۳۱ استان)</button><button class="ghost sm" id="gsMake">فرمول‌های این استان</button></div></div>
     <div class="card"><header>سبد جدا: کانال‌های بیرون از استان <span class="small muted">نگه داشته شده برای بعد</span></header>
       <div class="pad">${outside.map(([k, v]) => `<details><summary><b>${esc(k)}</b> · ${fa(v.length)} کانال</summary><div style="overflow:auto"><table>
         ${v.map(c => `<tr><td>${chLink(c)}</td><td class="small">${esc(c.place || "")}</td><td>${fa(c.members)}</td><td>${fa(c.median_views)}</td><td class="small muted">${esc(c.summary)}</td></tr>`).join("")}</table></div></details>`).join("") || "—"}</div></div>
@@ -382,6 +382,10 @@ function researchV2(pick, nav, d){
         ${(st.industry || []).slice(0, 10).map(x => `<tr><td class="small">${esc(x.name)}</td><td>${fa(x.workshops)}</td><td>${fa(x.employees)}</td></tr>`).join("")}</table></div></div>
       <div class="card"><header>شهرهای بالای ۱۰ هزار نفر (۱۳۹۵)</header><div class="pad chips">${(st.cities_10k || []).map(c => `<span class="chip">${esc(c[0])} ${fa(Math.round(c[1] / 1000))}هزار</span>`).join("")}</div></div>
     </div>`;
+  $("#xlAll").onclick = async () => { const b = $("#xlAll"); b.textContent = "در حال ساخت فایل… (چند ثانیه)"; b.disabled = true;
+    try { const r = await fetch("/api/research/export_all", {headers: {"X-Run-Token": token}}); if (!r.ok) throw new Error("HTTP " + r.status);
+      const u = URL.createObjectURL(await r.blob()); const a = document.createElement("a"); a.href = u; a.download = "caravan-channels-all.xlsx"; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(u), 5000); b.textContent = "دانلود شد ✓"; } catch (e) { b.textContent = "خطا: " + e.message; } finally { b.disabled = false; } };
   $("#gsKey").onclick = async () => { const r = await api("/api/research/export_links?p=" + encodeURIComponent(pick)); copy(r.key); $("#gsKey").textContent = "کلید کپی شد ✓"; };
   const IQ = () => { const q = ($("#idQ").value || "").trim(); document.querySelectorAll("#idT tr[data-i]").forEach(tr => tr.style.display = !q || tr.textContent.includes(q) ? "" : "none"); };
   if ($("#idQ")) $("#idQ").oninput = IQ;

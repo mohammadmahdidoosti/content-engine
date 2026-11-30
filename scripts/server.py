@@ -424,7 +424,7 @@ def research_loop() -> None:
 def api_llm_price_watch(req, m):
     from app.brain import price_watch
     import json as _json
-    if req.method == "POST":
+    if req.command == "POST":
         return price_watch.run()
     lg = get_setting("llm.price_log")
     return {"log": ((_json.loads(lg) if isinstance(lg, str) else lg) or [])[-10:]}

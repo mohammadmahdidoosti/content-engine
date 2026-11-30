@@ -30,10 +30,14 @@ def quality(c) -> dict:
     m = dict(c.metrics or {})
     if (getattr(c, "platform", None) or "telegram") == "rubika":
         m["view_rate"] = None          # عدد عضو روبیکا کلاً بادکرده است؛ نسبت بازدید به عضو آنجا معنی ندارد
-    ig = (getattr(c, "platform", None) or "telegram") == "instagram"
+    pf = getattr(c, "platform", None) or "telegram"
+    mv, mem = (m.get("median_views") or 0), (c.members or 0)
+    ig = pf == "instagram"
     if ig:
         m["view_rate"] = None          # پخش ریلز با «بازدید» تلگرام هم‌جنس نیست؛ سلامت فالوئر را نرخ تعامل می‌سنجد
     s, flags, _ = score(m, c.members)
+    if pf != "instagram" and mem and mv > 10 * mem and mv > 3000:
+        flags.append(f"بازدید {mv // mem} برابر عضو؛ احتمال بازدید خریدنی (کانال حذف نمی‌شود، فقط برچسب مشکوک)")
     if ig:
         er, fol = m.get("engagement_rate"), c.members or 0
         if er is not None and fol >= 5000:

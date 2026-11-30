@@ -349,7 +349,7 @@ def api_research_get(req, m):
     rp = _rp()
     if not pv:
         return {"provinces": rp.provinces()}
-    return {**rp.status(pv), "channels": rp.channels(pv), "profile": rp.profile(pv), "stats": rp.province_stats(pv), "ideas": rp.ideas(pv)}
+    return {**rp.status(pv), "channels": rp.channels(pv), "profile": rp.profile(pv), "stats": rp.province_stats(pv), "ideas": rp.ideas(pv), "leads": __import__("app.research.leads", fromlist=["get"]).get(pv)}
 
 
 def api_research_leads(req, m):
@@ -472,6 +472,23 @@ def api_research_enrich(req, m):
     from app.research import enrich
     _bg(lambda: enrich.run_all(pv, budget, mock=MOCK))
     return {"started": True, "province": pv}
+
+
+def api_research_season(req, m):
+    """شاهد فصلی: پست‌های ۱۲ ماه گذشته‌ی کانال‌های بومی بیشتر (top) خوانده و جمع‌بندی دوباره ساخته می‌شود."""
+    b = req.body()
+    from app.research import enrich
+    pv, top = str(b.get("province") or "")[:60], max(10, min(200, int(b.get("top") or 80)))
+    ps = _rp().provinces_with_channels("analyzed") if pv == "*" else [pv]
+    def _all():
+        for p in ps:
+            try:
+                enrich.deepen_year(p, time.monotonic() + 900, top=top)
+                enrich.synthesize_v2(p, mock=MOCK)
+            except Exception:  # noqa: BLE001
+                log.exception("season %s", p)
+    _bg(_all)
+    return {"started": True, "provinces": len(ps), "top": top}
 
 
 def api_research_synth(req, m):
@@ -1325,7 +1342,7 @@ ROUTES = [
     ("POST", r"/api/assistant/ask", api_assistant_ask), ("GET", r"/api/assistant", api_assistant_stats),
     ("POST", r"/api/bots/setup", api_bots_setup),
     ("GET", r"/api/history", api_history), ("GET", r"/api/backtest", api_backtest), ("GET", r"/api/research", api_research_get), ("POST", r"/api/research/add", api_research_add), ("POST", r"/api/research/ingest", api_research_ingest), ("GET", r"/api/research/export_links", api_research_export_links), ("GET", r"/api/research/export_all", api_research_export_all), ("GET", r"/api/research/summary", lambda req, m: _rp().summary()),
-    ("POST", r"/api/research/run", api_research_run), ("POST", r"/api/research/model_test", api_research_model_test), ("POST", r"/api/research/model", api_research_set_model), ("POST", r"/api/llm/approved", api_llm_approved), ("GET", r"/api/llm/price_watch", api_llm_price_watch), ("POST", r"/api/llm/price_watch", api_llm_price_watch), ("POST", r"/api/research/geo_recheck", api_research_geo_recheck), ("GET", r"/api/research/leads", api_research_leads), ("POST", r"/api/research/leads", api_research_leads), ("POST", r"/api/research/fix_cities", lambda req, m: _rp().fix_generic_cities()), ("POST", r"/api/research/synthesize", api_research_synth), ("POST", r"/api/research/enrich", api_research_enrich), ("POST", r"/api/history/run", api_history_run),
+    ("POST", r"/api/research/run", api_research_run), ("POST", r"/api/research/model_test", api_research_model_test), ("POST", r"/api/research/model", api_research_set_model), ("POST", r"/api/llm/approved", api_llm_approved), ("GET", r"/api/llm/price_watch", api_llm_price_watch), ("POST", r"/api/llm/price_watch", api_llm_price_watch), ("POST", r"/api/research/geo_recheck", api_research_geo_recheck), ("GET", r"/api/research/leads", api_research_leads), ("POST", r"/api/research/season", api_research_season), ("POST", r"/api/research/leads", api_research_leads), ("POST", r"/api/research/fix_cities", lambda req, m: _rp().fix_generic_cities()), ("POST", r"/api/research/synthesize", api_research_synth), ("POST", r"/api/research/enrich", api_research_enrich), ("POST", r"/api/history/run", api_history_run),
     ("GET", r"/api/pricing", api_pricing_status), ("POST", r"/api/pricing/run", api_pricing_run),
     ("GET", r"/api/pricing/todo", api_pricing_todo),
     ("GET", r"/api/offline", api_offline), ("POST", r"/api/offline/import", api_offline_import),

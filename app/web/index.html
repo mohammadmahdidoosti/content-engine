@@ -241,7 +241,7 @@ async function research(){
       ${(a.fits || []).length ? `<div class="chips" style="margin:6px 0">${a.fits.map(f => `<span class="chip">${esc(f)}</span>`).join("")}</div>` : ""}
       ${a.example_hook ? `<div class="small" style="border-right:3px solid var(--accent);padding:4px 8px;background:var(--surface-2);border-radius:6px">«${esc(a.example_hook)}»</div>` : ""}</div></div>`).join("");
   const ind = (st.industry || []).slice(0, 10);
-  $("#view").innerHTML = nav + ideasCard(d.ideas) + `
+  $("#view").innerHTML = nav + ideasCard(d.ideas) + leadsCard(d.leads) + `
     <div class="stats">
       <div class="stat"><b>${fa(st.urban_pop_1395)}</b><span>جمعیت شهری (۱۳۹۵) · ${fa((st.cities_10k || []).length)} شهر بالای ۱۰ هزار</span></div>
       <div class="stat"><b>${fa(an.length)}</b><span>کانال تحلیل‌شده از ${fa(ch.length)} · ${fa(groups.length)} گروه</span></div>
@@ -290,6 +290,15 @@ const ECON_N = {کشاورز: "کشاورزی", کارگاه_صنعتی: "صنع
 const PFNAME = {telegram: "", eitaa: "ایتا", rubika: "روبیکا", bale: "بله", instagram: "اینستاگرام"};
 const chLink = c => `<a href="${PFURL[c.platform || "telegram"] || PFURL.telegram}${esc(c.u)}" target="_blank" rel="noopener">@${esc(c.u)}</a>${PFNAME[c.platform || "telegram"] ? ` <span class="badge">${PFNAME[c.platform]}</span>` : ""}`;
 let RSEG = "", RB2 = "کشاورز";
+function leadsCard(L){
+  if (!L || !L.length) return "";
+  const sup = L.filter(x => x.kind !== "گروه تخصصی"), grp = L.filter(x => x.kind === "گروه تخصصی");
+  const tb = xs => `<div style="overflow:auto;max-height:420px"><table><tr><th>امتیاز</th><th>منبع</th><th>شهر</th><th>نام</th><th>اندازه</th><th>نشانه‌ها</th><th>یادداشت</th></tr>
+    ${xs.map(x => `<tr><td><b>${fa(x.score ?? "")}</b></td><td class="small">${esc(x.source)}</td><td>${esc(x.city)}</td><td>${/^https?:/.test(x.ref) ? `<a href="${esc(x.ref)}" target="_blank" rel="noopener">${esc(x.name)}</a>` : esc(x.name)}</td><td>${fa(x.size ?? "")}</td><td class="small">${esc(x.signals)}</td><td class="small muted">${esc(x.note)}</td></tr>`).join("")}</table></div>`;
+  return `<div class="card"><header>لیدها <span class="small muted">تأمین‌کننده ${fa(sup.length)} · گروه تخصصی ${fa(grp.length)} — فقط خواندن؛ تماس و عضویت با تصمیم شما</span></header>
+    ${sup.length ? `<details class="pad" open><summary>تأمین‌کننده‌ها (فروشگاه، پخش، نمایندگی)</summary>${tb(sup)}</details>` : ""}
+    ${grp.length ? `<details class="pad"><summary>گروه‌های تخصصی (هشدار تقاضا)</summary>${tb(grp)}</details>` : ""}</div>`;
+}
 function ideasCard(I){
   if (!I || !(I.ideas || []).length) return "";
   return `<div class="card"><header>ایده‌های تست عملی این استان <span class="small muted">${fa(I.ideas.length)} ایده · هر ردیف: کار، محصول، شاهد، جا، قالب، متن نمونه، معیار — هنوز تست نشده‌اند</span></header>
@@ -321,7 +330,7 @@ function researchV2(pick, nav, d){
   const hours = Object.entries(hl).map(([h, v]) => `<div title="ساعت ${fa(h)}: ×${fa(v)}" style="display:flex;flex-direction:column;align-items:center;gap:2px">
      <div style="width:14px;height:${Math.round(70 * v / hmax)}px;background:${v >= 1.1 ? "var(--accent)" : "var(--line)"};border-radius:3px"></div><span class="small">${fa(h)}</span></div>`).join("");
   const outside = Object.entries(pr.outside || {});
-  $("#view").innerHTML = nav + ideasCard(d.ideas) + `
+  $("#view").innerHTML = nav + ideasCard(d.ideas) + leadsCard(d.leads) + `
     <div class="stats">
       <div class="stat"><b>${fa(st.urban_pop_1395)}</b><span>جمعیت شهری (۱۳۹۵) · ${fa((st.cities_10k || []).length)} شهر بالای ۱۰ هزار</span></div>
       <div class="stat"><b>${fa(pr.local_channels)}</b><span>کانال بومی · ${fa(outside.reduce((s, [, v]) => s + v.length, 0))} در سبد جدا · ${fa(pr.deep_channels)} با پست‌های چندماهه</span></div>

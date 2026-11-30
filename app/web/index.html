@@ -241,7 +241,7 @@ async function research(){
       ${(a.fits || []).length ? `<div class="chips" style="margin:6px 0">${a.fits.map(f => `<span class="chip">${esc(f)}</span>`).join("")}</div>` : ""}
       ${a.example_hook ? `<div class="small" style="border-right:3px solid var(--accent);padding:4px 8px;background:var(--surface-2);border-radius:6px">«${esc(a.example_hook)}»</div>` : ""}</div></div>`).join("");
   const ind = (st.industry || []).slice(0, 10);
-  $("#view").innerHTML = nav + `
+  $("#view").innerHTML = nav + ideasCard(d.ideas) + `
     <div class="stats">
       <div class="stat"><b>${fa(st.urban_pop_1395)}</b><span>جمعیت شهری (۱۳۹۵) · ${fa((st.cities_10k || []).length)} شهر بالای ۱۰ هزار</span></div>
       <div class="stat"><b>${fa(an.length)}</b><span>کانال تحلیل‌شده از ${fa(ch.length)} · ${fa(groups.length)} گروه</span></div>

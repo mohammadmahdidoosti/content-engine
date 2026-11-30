@@ -374,7 +374,10 @@ def api_research_run(req, m):
     an = str(b.get("analyze", "1")) not in ("0", "false", "False")
     if pv == "*":          # همه‌ی استان‌ها پشت سر هم (برای جمع‌آوری بدون تحلیل)
         def _all():
-            for p in _rp().provinces_with_channels():
+            ps = _rp().provinces_with_channels()
+            if an:                 # با تحلیل: استان‌هایی که کانال اندازه‌گرفته‌ی تحلیل‌نشده دارند
+                ps = list(dict.fromkeys(ps + _rp().provinces_with_channels("measured")))
+            for p in ps:
                 _rp().run(p, budget, mock=MOCK, min_members=mm, analyze_too=an)
         _bg(_all)
     else:

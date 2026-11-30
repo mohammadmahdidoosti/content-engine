@@ -252,10 +252,30 @@ def _posts_text(posts: list[dict], n: int = 30) -> str:
     return "\n".join(out)
 
 
+MIN_VIEWS = 200
+
+
+def active_enough(c) -> bool:
+    """ارزش تحلیل با مدل: گروه‌ها (متن‌شان برای دغدغه‌ها) همیشه؛ کانال‌ها فقط اگر بازدید معمول ≥۲۰۰ و در ۳۰ روز اخیر فعال باشند."""
+    if c.kind == "group":
+        return bool(c.posts)
+    m = c.metrics or {}
+    if (m.get("median_views") or 0) < MIN_VIEWS:
+        return False
+    if (m.get("last_post_days") or 0) > 30:
+        return False
+    return (m.get("posts_per_day") or 0) >= 0.2 or (c.platform or "telegram") == "instagram"
+
+
 def analyze(province: str, deadline: float, limit: int = 30, mock: bool = False) -> dict:
     from app.brain.llm import get_llm
     from app.config import get_settings
     with get_session() as db:
+        # فیلتر ارزان قبل از مدل: کانال مرده یا کم‌بازدید تحلیل نمی‌شود («low»)؛ فقط کانال‌های فعال به مدل می‌روند
+        for c in db.query(ResearchChannel).filter(ResearchChannel.province == province, ResearchChannel.status == "measured"):
+            if not active_enough(c):
+                c.status = "low"
+        db.commit()
         todo = [(c.id, c.username, c.title, c.city, c.metrics, c.posts) for c in db.query(ResearchChannel).filter(
             ResearchChannel.province == province, ResearchChannel.status == "measured").limit(limit)]
     done, cost = 0, 0.0
@@ -408,10 +428,10 @@ def summary() -> dict:
     return out
 
 
-def provinces_with_channels() -> list[str]:
+def provinces_with_channels(status: str = "new") -> list[str]:
     from sqlalchemy import func
     with get_session() as db:
-        return [p for (p,) in db.query(ResearchChannel.province).filter(ResearchChannel.status == "new")
+        return [p for (p,) in db.query(ResearchChannel.province).filter(ResearchChannel.status == status)
                 .group_by(ResearchChannel.province).order_by(func.count().desc())]
 
 

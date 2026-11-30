@@ -36,7 +36,10 @@ def quality(c) -> dict:
     if ig:
         m["view_rate"] = None          # پخش ریلز با «بازدید» تلگرام هم‌جنس نیست؛ سلامت فالوئر را نرخ تعامل می‌سنجد
     s, flags, _ = score(m, c.members)
-    if pf != "instagram" and mem and mv > 10 * mem and mv > 3000:
+    # روبیکا: بازدید بیش از ۵ برابر عضو = مشکوک (قاعده‌ی تأییدشده؛ شبکه‌ی «هواشناسی/دیوار/فوری استان»)
+    if pf == "rubika" and mem and mv > 5 * mem and mv > 1000:
+        flags.append(f"روبیکا: بازدید {mv // mem} برابر عضو؛ احتمال بازدید خریدنی (کانال حذف نمی‌شود، فقط برچسب مشکوک)")
+    elif pf != "instagram" and mem and mv > 10 * mem and mv > 3000:
         flags.append(f"بازدید {mv // mem} برابر عضو؛ احتمال بازدید خریدنی (کانال حذف نمی‌شود، فقط برچسب مشکوک)")
     if ig:
         er, fol = m.get("engagement_rate"), c.members or 0

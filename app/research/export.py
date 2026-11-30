@@ -10,6 +10,7 @@ import secrets
 
 from app.db.session import get_session, get_setting, set_setting
 from app.research import quality as Q
+from app.research.langmap import audience_language
 from app.research.profile import URLS, ResearchChannel, ResearchProfile, province_stats
 
 TABLES = ("ideas", "channels", "anchors", "cities", "platforms", "outside", "summary")
@@ -67,7 +68,7 @@ def table(province: str, name: str) -> bytes:
         db.expunge_all()
     if name == "channels":
         head = ["پلتفرم", "لینک", "عنوان", "نوع", "شهر", "دامنه", "جای مخاطب", "عضو", "بازدید معمول", "پست در روز", "آگهی در روز",
-                "بازدید آگهی/پست عادی", "نرخ تعامل اینستاگرام", "کیفیت برای آگهی (۰-۱۰۰)", "هشدارها", "روز از آخرین پست", "گروه زبانی", "گویش",
+                "بازدید آگهی/پست عادی", "نرخ تعامل اینستاگرام", "کیفیت برای آگهی (۰-۱۰۰)", "هشدارها", "روز از آخرین پست", "گروه زبانی", "گویش", "زبان مخاطب (نقشه‌ی شهر)",
                 *[f"سهم پست {b}" for b in BUY], "زبان (برداشت مدل)", "خلاصه", "وضعیت"]
         rows = [head]
         for c in sorted(chans, key=lambda c: -((c.metrics or {}).get("median_views") or 0)):
@@ -80,7 +81,7 @@ def table(province: str, name: str) -> bytes:
                          "گروه" if c.kind == "group" else "کانال", c.city or "", SCOPE.get(g.get("scope"), ""), g.get("place", ""),
                          c.members, m.get("median_views") or m.get("median_plays"), m.get("posts_per_day"), m.get("ads_per_day"), q.get("ad_view_ratio"), m.get("engagement_rate"),
                          q.get("score"), " · ".join(q.get("flags") or []), m.get("last_post_days"), seg,
-                         (Q.dialect(c) or "") if seg == "کردی‌زبان" else "",
+                         (Q.dialect(c) or "") if seg == "کردی‌زبان" else "", audience_language(province, c.city),
                          *[((m.get("buyer") or {}).get(b)) for b in BUY], (a.get("language") or "")[:120],
                          (a.get("summary") or "")[:300], STATUS.get(c.status, c.status)])
         return _csv(rows)

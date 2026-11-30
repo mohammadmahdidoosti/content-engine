@@ -514,3 +514,31 @@ def run_all(province: str, budget_sec: int = 1500, mock: bool = False) -> dict:
     out["year"] = deepen_year(province, deadline - 200) if not mock else {"deepened": 0}
     out["synth"] = synthesize_v2(province, mock=mock)
     return out
+
+
+def geo_recheck(province: str, deadline: float, mock: bool = False) -> dict:
+    """کانال‌هایی که «محلی» برچسب خورده‌اند ولی بزرگ‌اند و اسم شهر/استان در عنوانشان نیست (احتمالاً سراسری) دوباره برچسب جغرافیایی می‌گیرند."""
+    from app.research.langmap import CITY
+    import json as _j
+    from pathlib import Path
+    names = {province}
+    try:
+        for x in _j.loads((Path(__file__).resolve().parents[1] / "data" / "prov_cities.json").read_text(encoding="utf-8")):
+            if x["p"] == province:
+                names |= set(x["c"])
+    except (OSError, ValueError):
+        pass
+    names |= {c for c in CITY}
+    n = 0
+    with get_session() as db:
+        for c in db.query(ResearchChannel).filter(ResearchChannel.province == province, ResearchChannel.status == "analyzed"):
+            g = (c.analysis or {}).get("geo") or {}
+            t = (c.title or "").replace("ي", "ی").replace("ك", "ک")
+            if g.get("scope") in ("city", "province") and (c.members or 0) >= 30000 and not any(x in t for x in names if len(x) >= 3):
+                a = dict(c.analysis or {})
+                a.pop("geo", None)
+                c.analysis = a
+                n += 1
+        db.commit()
+    res = geo_tag(province, deadline, mock=mock) if n else {"tagged": 0}
+    return {"rechecked": n, **res}

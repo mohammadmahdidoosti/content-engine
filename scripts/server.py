@@ -403,6 +403,45 @@ def api_research_set_model(req, m):
     return {"model": _rp().analyze_model(), "workers": _rp().workers()}
 
 
+def research_loop() -> None:
+    """پژوهش: هر روز پایش قیمت مدل‌ها؛ هر ۶ ساعت ۳۰ دقیقه به‌روزرسانی هفتگی عدد کانال‌ها (بدون هزینه‌ی مدل).
+    با تنظیم research.auto=false خاموش می‌شود (مستقل از background.paused که مال همگام‌سازی فروشگاه است)."""
+    time.sleep(300)
+    last_price = 0.0
+    while True:
+        try:
+            if get_setting("research.auto") is not False:
+                if time.time() - last_price > 86400:
+                    from app.brain import price_watch
+                    price_watch.run()
+                    last_price = time.time()
+                _rp().refresh_metrics(time.monotonic() + 1800)
+        except Exception:  # noqa: BLE001
+            log.exception("خطای حلقه‌ی پژوهش")
+        time.sleep(6 * 3600)
+
+
+def api_llm_price_watch(req, m):
+    from app.brain import price_watch
+    import json as _json
+    if req.method == "POST":
+        return price_watch.run()
+    lg = get_setting("llm.price_log")
+    return {"log": ((_json.loads(lg) if isinstance(lg, str) else lg) or [])[-10:]}
+
+
+def api_research_geo_recheck(req, m):
+    b = req.body()
+    from app.research import enrich
+    pv = str(b.get("province") or "")[:60]
+    ps = _rp().provinces_with_channels("analyzed") if pv == "*" else [pv]
+    def _all():
+        for p in ps:
+            enrich.geo_recheck(p, time.monotonic() + 600, mock=MOCK)
+    _bg(_all)
+    return {"started": True, "provinces": len(ps)}
+
+
 def api_llm_approved(req, m):
     """POST {model, providers:[...]} — فهرست providerهای تأییدشده‌ی یک مدل (خالی = حذف)."""
     import json as _json
@@ -1278,7 +1317,7 @@ ROUTES = [
     ("POST", r"/api/assistant/ask", api_assistant_ask), ("GET", r"/api/assistant", api_assistant_stats),
     ("POST", r"/api/bots/setup", api_bots_setup),
     ("GET", r"/api/history", api_history), ("GET", r"/api/backtest", api_backtest), ("GET", r"/api/research", api_research_get), ("POST", r"/api/research/add", api_research_add), ("POST", r"/api/research/ingest", api_research_ingest), ("GET", r"/api/research/export_links", api_research_export_links), ("GET", r"/api/research/export_all", api_research_export_all), ("GET", r"/api/research/summary", lambda req, m: _rp().summary()),
-    ("POST", r"/api/research/run", api_research_run), ("POST", r"/api/research/model_test", api_research_model_test), ("POST", r"/api/research/model", api_research_set_model), ("POST", r"/api/llm/approved", api_llm_approved), ("POST", r"/api/research/fix_cities", lambda req, m: _rp().fix_generic_cities()), ("POST", r"/api/research/synthesize", api_research_synth), ("POST", r"/api/research/enrich", api_research_enrich), ("POST", r"/api/history/run", api_history_run),
+    ("POST", r"/api/research/run", api_research_run), ("POST", r"/api/research/model_test", api_research_model_test), ("POST", r"/api/research/model", api_research_set_model), ("POST", r"/api/llm/approved", api_llm_approved), ("GET", r"/api/llm/price_watch", api_llm_price_watch), ("POST", r"/api/llm/price_watch", api_llm_price_watch), ("POST", r"/api/research/geo_recheck", api_research_geo_recheck), ("POST", r"/api/research/fix_cities", lambda req, m: _rp().fix_generic_cities()), ("POST", r"/api/research/synthesize", api_research_synth), ("POST", r"/api/research/enrich", api_research_enrich), ("POST", r"/api/history/run", api_history_run),
     ("GET", r"/api/pricing", api_pricing_status), ("POST", r"/api/pricing/run", api_pricing_run),
     ("GET", r"/api/pricing/todo", api_pricing_todo),
     ("GET", r"/api/offline", api_offline), ("POST", r"/api/offline/import", api_offline_import),
@@ -1498,6 +1537,7 @@ def main() -> None:
         threading.Thread(target=scheduler_loop, daemon=True, name="scheduler").start()
         threading.Thread(target=hunter_loop, daemon=True, name="hunter").start()
         threading.Thread(target=project_loop, daemon=True, name="projects").start()
+        threading.Thread(target=research_loop, daemon=True, name="research").start()
     if not RUN_TOKEN:
         log.warning("RUN_TOKEN تنظیم نشده؛ API و پنل قابل ورود نیستند.")
     port = int(os.environ.get("PORT", "10000"))

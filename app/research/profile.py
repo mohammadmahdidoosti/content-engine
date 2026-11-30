@@ -538,3 +538,42 @@ def ideas(province: str) -> dict:
     except (OSError, ValueError):
         d = {}
     return {"cols": IDEA_COLS, "ideas": d.get("ideas") or [], "report": d.get("report") or ""}
+
+
+def refresh_metrics(deadline: float, days: int = 7, limit: int = 300) -> dict:
+    """به‌روزرسانی هفتگی ارزان: فقط عدد و پست‌های کانال‌های تلگرام سالم را دوباره می‌خواند؛ تحلیل مدل دست نمی‌خورد (هزینه‌ی مدل صفر)."""
+    from datetime import timedelta
+    from app.channels.metrics import compute
+    from app.channels.telegram import fetch_telegram
+    old = _now() - timedelta(days=days)
+    with get_session() as db:
+        todo = [(c.id, c.username) for c in db.query(ResearchChannel).filter(
+            ResearchChannel.status.in_(["analyzed", "low"]), ResearchChannel.measured_at < old)
+            .order_by(ResearchChannel.measured_at).limit(limit * 2) if (c.platform or "telegram") == "telegram"][:limit]
+    n = 0
+    for cid, u in todo:
+        if time.monotonic() > deadline:
+            break
+        try:
+            d = fetch_telegram(u)
+            posts = d["post_list"]
+            m = compute(posts, d.get("members"), u)
+            with get_session() as db:
+                c = db.get(ResearchChannel, cid)
+                c.members = d.get("members") or c.members
+                desc = (c.metrics or {}).get("description", "")
+                c.metrics = {**{k: v for k, v in m.items() if isinstance(v, (int, float, str, type(None)))}, "description": desc}
+                prev = {p.get("ts"): p for p in (c.posts or [])}
+                for p in posts:
+                    ts = p["ts"].isoformat() if p.get("ts") else None
+                    prev[ts] = {"t": re.sub(r"\s+", " ", p.get("text") or "").strip()[:500], "v": p.get("views"), "ts": ts}
+                c.posts = sorted(prev.values(), key=lambda x: x.get("ts") or "")[-480:]   # پست‌های فصل‌های قبل هم می‌مانند
+                if c.status == "low" and active_enough(c):
+                    c.status = "measured"                                                  # کانالی که جان گرفته، به صف تحلیل برمی‌گردد
+                c.measured_at = _now()
+                db.commit()
+            n += 1
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(1.0)
+    return {"refreshed": n}

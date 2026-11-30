@@ -708,3 +708,11 @@ def test_research_export_all_xlsx(tmp_path):
     assert "خلاصه" in wb.sheetnames and "استان‌ایکس" in wb.sheetnames
     ws = wb["استان‌ایکس"]
     assert ws.cell(1, 1).value == "پلتفرم" and ws.max_row >= 2
+
+
+def test_research_leads_roundtrip():
+    from app.research import leads, export
+    r = leads.add("زنجان", [{"kind": "تأمین‌کننده", "source": "telegram", "ref": "abzar_x", "name": "پخش ابزار", "score": 7, "note": "تماس 09121234567"}])
+    assert r["total"] >= 1
+    assert "[شماره]" in leads.get("زنجان")[0]["note"]
+    assert "پخش ابزار" in export.table("زنجان", "leads").decode("utf-8-sig")

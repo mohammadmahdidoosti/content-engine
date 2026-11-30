@@ -13,7 +13,7 @@ from app.research import quality as Q
 from app.research.langmap import audience_language
 from app.research.profile import URLS, ResearchChannel, ResearchProfile, province_stats
 
-TABLES = ("ideas", "channels", "anchors", "cities", "platforms", "outside", "summary")
+TABLES = ("ideas", "leads", "channels", "anchors", "cities", "platforms", "outside", "summary")
 PF = {"telegram": "تلگرام", "eitaa": "ایتا", "rubika": "روبیکا", "bale": "بله", "instagram": "اینستاگرام"}
 SCOPE = {"city": "بومی شهر", "province": "بومی استان", "other_province": "استان دیگر", "iraq_kurdistan": "اقلیم کردستان عراق",
          "national": "سراسری", "foreign": "خارجی"}
@@ -51,6 +51,9 @@ def _seg(c) -> str:
 def table(province: str, name: str) -> bytes:
     if name not in TABLES:
         raise ValueError("table")
+    if name == "leads":
+        from app.research import leads
+        return _csv(leads.rows(province))
     if name == "ideas":
         from app.research.profile import ideas
         d = ideas(province)

@@ -43,6 +43,7 @@ NO_SCHEDULER = os.environ.get("NO_SCHEDULER") == "1"
 TYPES = [t.value for t in ContentType]
 _pool = ThreadPoolExecutor(max_workers=MAX_WORKERS, thread_name_prefix="gen")
 _sync_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="sync")
+_research_pool = ThreadPoolExecutor(max_workers=12, thread_name_prefix="research")   # پژوهش جدا از کارهای محتوا تا پشت هم صف نشوند
 
 
 class HttpError(Exception):
@@ -389,9 +390,9 @@ def api_research_run(req, m):
             par = max(1, min(6, int(b.get("parallel") or 1)))      # چند استان هم‌زمان
             with ThreadPoolExecutor(max_workers=par) as ex:
                 list(ex.map(lambda p: _rp().run(p, budget, mock=MOCK, min_members=mm, analyze_too=an), ps))
-        _bg(_all)
+        _bg(_all, pool=_research_pool)
     else:
-        _bg(lambda: _rp().run(pv, budget, mock=MOCK, min_members=mm, analyze_too=an))
+        _bg(lambda: _rp().run(pv, budget, mock=MOCK, min_members=mm, analyze_too=an), pool=_research_pool)
     return {"started": True, "province": pv, "budget": budget}
 
 
@@ -446,7 +447,7 @@ def api_research_geo_recheck(req, m):
     def _all():
         for p in ps:
             enrich.geo_recheck(p, time.monotonic() + 600, mock=MOCK)
-    _bg(_all)
+    _bg(_all, pool=_research_pool)
     return {"started": True, "provinces": len(ps)}
 
 
@@ -470,7 +471,7 @@ def api_research_enrich(req, m):
     b = req.body()
     pv, budget = str(b.get("province") or "")[:60], max(120, min(3000, int(b.get("budget") or 1500)))
     from app.research import enrich
-    _bg(lambda: enrich.run_all(pv, budget, mock=MOCK))
+    _bg(lambda: enrich.run_all(pv, budget, mock=MOCK), pool=_research_pool)
     return {"started": True, "province": pv}
 
 
@@ -483,7 +484,7 @@ def api_research_divar(req, m):
     if b.get("probe"):
         return divar.probe()
     ps = [str(x)[:60] for x in (b.get("provinces") or [])][:31] or None
-    _bg(lambda: divar.run(ps, pages=max(1, min(5, int(b.get("pages") or 3))), workers=int(b.get("workers") or 4)))
+    _bg(lambda: divar.run(ps, pages=max(1, min(5, int(b.get("pages") or 3))), workers=int(b.get("workers") or 4)), pool=_research_pool)
     return {"started": True}
 
 
@@ -505,7 +506,7 @@ def api_research_season(req, m):
     def _all():
         with ThreadPoolExecutor(max_workers=par) as ex:
             list(ex.map(one, ps))
-    _bg(_all)
+    _bg(_all, pool=_research_pool)
     return {"started": True, "provinces": len(ps), "top": top, "parallel": par, "workers": wk}
 
 

@@ -108,20 +108,35 @@ def _known(province: str) -> tuple[set, set]:
     return toks, brands
 
 
-def run(provinces: list[str] | None = None, pages: int = 3) -> dict:
+def run(provinces: list[str] | None = None, pages: int = 3, workers: int = 4) -> dict:
+    """چند استان هم‌زمان (هر کدام اتصال و فاصله‌ی جدا؛ با ۴۲۹ خودش کند می‌شود)."""
     if STATE["running"]:
         return {"error": "در حال اجراست"}
-    STATE.update(running=True, log=[], shops=0, requests=0, throttled=0)
+    STATE.update(running=True, log=[], shops=0, requests=0, throttled=0, active={})
     try:
-        c = _C()
-        cities = {_norm(x["name"]): str(x["id"]) for x in c.req("GET", f"{API}/v8/places/cities")["cities"]}
-        for p in provinces or list(PM):
+        cities = {_norm(x["name"]): str(x["id"]) for x in _C(0.3).req("GET", f"{API}/v8/places/cities")["cities"]}
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=max(1, min(6, workers))) as ex:
+            list(ex.map(lambda p: _province(p, cities, pages), provinces or list(PM)))
+    except Exception as e:  # noqa: BLE001
+        log.exception("divar run")
+        STATE["log"].append(f"خطا: {str(e)[:200]}")
+    finally:
+        STATE["running"] = False
+    return {"shops": STATE["shops"]}
+
+
+def _province(p: str, cities: dict, pages: int) -> None:
+    c = _C()
+    try:
+        if True:
             known, brands = _known(p)
             for city in PM.get(p, []):
                 cid = cities.get(_norm(city))
                 if not cid:
                     continue
                 STATE.update(province=p, city=city)
+                STATE.setdefault("active", {})[p] = city
                 toks: dict[str, dict] = {}
                 for slug, lab in CATS.items():
                     pag = None
@@ -196,8 +211,7 @@ def run(provinces: list[str] | None = None, pages: int = 3) -> dict:
                 STATE["shops"] += len(rows)
                 STATE["log"].append(f"{p}/{city}: {len(toks)} آگهی تازه → {len(rows)} فروشگاه")
     except Exception as e:  # noqa: BLE001
-        log.exception("divar run")
-        STATE["log"].append(f"خطا: {str(e)[:200]}")
+        log.exception("divar %s", p)
+        STATE["log"].append(f"خطا {p}: {str(e)[:200]}")
     finally:
-        STATE["running"] = False
-    return {"shops": STATE["shops"]}
+        STATE.get("active", {}).pop(p, None)

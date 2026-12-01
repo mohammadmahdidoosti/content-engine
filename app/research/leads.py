@@ -4,11 +4,13 @@
 """
 import json
 import re
+import threading
 
 from app.db.session import get_setting, set_setting
 
 COLS = ["نوع", "منبع", "شهر", "نام/عنوان", "شناسه/لینک", "عضو/اندازه", "دسته", "امتیاز", "نشانه‌ها", "یادداشت", "تلفن کسب‌وکار", "لینک‌های دیگر"]
 KEYS = ["kind", "source", "city", "name", "ref", "size", "cat", "score", "signals", "note", "phone", "links"]
+_LOCK = threading.Lock()
 _PHONE = re.compile(r"(\+98|0)?9[0-9۰-۹]{9}|[۰0][۹9][۰-۹0-9]{9}")
 
 
@@ -18,6 +20,11 @@ def _load() -> dict:
 
 
 def add(province: str, rows: list[dict], replace_source: str = "") -> dict:
+    with _LOCK:
+        return _add(province, rows, replace_source)
+
+
+def _add(province: str, rows: list[dict], replace_source: str = "") -> dict:
     """replace_source: همه‌ی لیدهای قبلی این منبع در این استان پاک و با rows جایگزین می‌شوند (مثلاً یکی کردن آگهی‌های دیوار به فروشگاه)."""
     d = _load()
     old = [r for r in d.get(province, []) if not (replace_source and r.get("source") == replace_source)]

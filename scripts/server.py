@@ -483,7 +483,7 @@ def api_research_divar(req, m):
     if b.get("probe"):
         return divar.probe()
     ps = [str(x)[:60] for x in (b.get("provinces") or [])][:31] or None
-    _bg(lambda: divar.run(ps, pages=max(1, min(5, int(b.get("pages") or 3)))))
+    _bg(lambda: divar.run(ps, pages=max(1, min(5, int(b.get("pages") or 3))), workers=int(b.get("workers") or 4)))
     return {"started": True}
 
 

@@ -19,7 +19,9 @@ def _normalize_url(url: str) -> str:
 def get_engine():
     global _engine
     if _engine is None:
-        _engine = create_engine(_normalize_url(get_settings().database_url), pool_pre_ping=True, future=True)
+        url = _normalize_url(get_settings().database_url)
+        kw = {} if url.startswith("sqlite") else {"pool_size": 20, "max_overflow": 30, "pool_timeout": 60}   # کارهای موازی پژوهش
+        _engine = create_engine(url, pool_pre_ping=True, future=True, **kw)
     return _engine
 
 

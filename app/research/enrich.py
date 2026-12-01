@@ -179,7 +179,7 @@ def deepen(province: str, deadline: float, top: int = 50, pages: int = 6) -> dic
             db.commit()
         return 1
     from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(max_workers=max(1, min(8, workers))) as ex:
+    with ThreadPoolExecutor(max_workers=4) as ex:
         n = sum(ex.map(lambda x: one(*x), todo))
     return {"deepened": n}
 

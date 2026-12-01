@@ -128,7 +128,7 @@ def ingest(province: str, platform: str, rows: list[dict]) -> dict:
                         ts = datetime.fromisoformat(ts)
                     except ValueError:
                         ts = None
-                posts.append({"text": str(p.get("t") or "")[:1500], "views": p.get("v"), "ts": ts, "reactions": p.get("r") or 0,
+                posts.append({"text": re.sub(r"[\ud800-\udfff]", "", str(p.get("t") or ""))[:1500], "views": p.get("v"), "ts": ts, "reactions": p.get("r") or 0,
                               "likes": p.get("l"), "comments": p.get("c")})
             posts.sort(key=lambda p: p["ts"] or datetime.min.replace(tzinfo=timezone.utc))
             m = compute(posts, c.members, c.username)
@@ -289,11 +289,15 @@ def analyze_model() -> str:
     return get_setting("research.analyze_model") or get_settings().llm_fast_model
 
 
+_SURR = re.compile(r"[\ud800-\udfff]")
+
+
 def read_channel(province, u, title, city, m, posts, model):
     from app.brain.llm import get_llm
-    user = (f"کانال: @{u} — {title or ''} | شهر: {city or '?'} | استان: {province}\n"
+    user = _SURR.sub("", f"کانال: @{u} — {title or ''} | شهر: {city or '?'} | استان: {province}\n"
             f"توضیح کانال: {(m or {}).get('description', '')}\n"
             f"پست‌های اخیر:\n{_posts_text(posts or [])}\n\nاسکیما: {ChannelRead.model_json_schema()}")
+    # شکسته شدن ایموجی‌ها هنگام برش متن در مرورگر (نیمه‌ی جفت UTF-16) ارسال به مدل را می‌شکند
     r = get_llm(model).generate_json(READ_SYSTEM, user, ChannelRead)
     return r.data, (r.cost_usd or 0.0)
 

@@ -40,7 +40,10 @@ def build(province: str, city: str, limit: int = 300) -> dict:
                         mentions[u].add(c.username)
                 for j in _JOIN.findall(t):
                     invites[j].add(c.username)
-    rows = [{"u": u, "by": sorted(v)[:8], "n": len(v), "known": u in known} for u, v in mentions.items()]
+    # پست‌ها کوتاه‌شده ذخیره شده‌اند؛ آیدیِ بریده‌شده (پیشوندِ یک آیدی کامل‌تر) حذف می‌شود
+    full = set(mentions) | known
+    rows = [{"u": u, "by": sorted(v)[:8], "n": len(v), "known": u in known} for u, v in mentions.items()
+            if u in known or not any(x != u and x.startswith(u) for x in full)]
     rows.sort(key=lambda r: (-r["n"], r["u"]))
     return {"province": province, "city": city, "sources": len(src),
             "mentions": len(rows), "new": sum(1 for r in rows if not r["known"]),

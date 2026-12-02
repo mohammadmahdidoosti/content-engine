@@ -439,6 +439,11 @@ def api_llm_price_watch(req, m):
     return {"log": ((_json.loads(lg) if isinstance(lg, str) else lg) or [])[-10:]}
 
 
+def api_research_groupmap(req, m):
+    from app.research import groupmap
+    return groupmap.build(str(req.q("p") or "")[:60], str(req.q("city") or "")[:60], int(req.q("limit") or 300))
+
+
 def api_research_geo_recheck(req, m):
     b = req.body()
     from app.research import enrich
@@ -1367,7 +1372,7 @@ ROUTES = [
     ("POST", r"/api/assistant/ask", api_assistant_ask), ("GET", r"/api/assistant", api_assistant_stats),
     ("POST", r"/api/bots/setup", api_bots_setup),
     ("GET", r"/api/history", api_history), ("GET", r"/api/backtest", api_backtest), ("GET", r"/api/research", api_research_get), ("POST", r"/api/research/add", api_research_add), ("POST", r"/api/research/ingest", api_research_ingest), ("GET", r"/api/research/export_links", api_research_export_links), ("GET", r"/api/research/export_all", api_research_export_all), ("GET", r"/api/research/summary", lambda req, m: _rp().summary()),
-    ("POST", r"/api/research/run", api_research_run), ("POST", r"/api/research/model_test", api_research_model_test), ("POST", r"/api/research/model", api_research_set_model), ("POST", r"/api/llm/approved", api_llm_approved), ("GET", r"/api/llm/price_watch", api_llm_price_watch), ("POST", r"/api/llm/price_watch", api_llm_price_watch), ("POST", r"/api/research/geo_recheck", api_research_geo_recheck), ("GET", r"/api/research/leads", api_research_leads), ("POST", r"/api/research/season", api_research_season), ("GET", r"/api/research/divar", api_research_divar), ("GET", r"/api/logs", api_logs_tail), ("POST", r"/api/research/divar", api_research_divar), ("POST", r"/api/research/leads", api_research_leads), ("POST", r"/api/research/fix_cities", lambda req, m: _rp().fix_generic_cities()), ("POST", r"/api/research/synthesize", api_research_synth), ("POST", r"/api/research/enrich", api_research_enrich), ("POST", r"/api/history/run", api_history_run),
+    ("POST", r"/api/research/run", api_research_run), ("POST", r"/api/research/model_test", api_research_model_test), ("POST", r"/api/research/model", api_research_set_model), ("POST", r"/api/llm/approved", api_llm_approved), ("GET", r"/api/llm/price_watch", api_llm_price_watch), ("POST", r"/api/llm/price_watch", api_llm_price_watch), ("POST", r"/api/research/geo_recheck", api_research_geo_recheck), ("GET", r"/api/research/leads", api_research_leads), ("GET", r"/api/research/groupmap", api_research_groupmap), ("POST", r"/api/research/season", api_research_season), ("GET", r"/api/research/divar", api_research_divar), ("GET", r"/api/logs", api_logs_tail), ("POST", r"/api/research/divar", api_research_divar), ("POST", r"/api/research/leads", api_research_leads), ("POST", r"/api/research/fix_cities", lambda req, m: _rp().fix_generic_cities()), ("POST", r"/api/research/synthesize", api_research_synth), ("POST", r"/api/research/enrich", api_research_enrich), ("POST", r"/api/history/run", api_history_run),
     ("GET", r"/api/pricing", api_pricing_status), ("POST", r"/api/pricing/run", api_pricing_run),
     ("GET", r"/api/pricing/todo", api_pricing_todo),
     ("GET", r"/api/offline", api_offline), ("POST", r"/api/offline/import", api_offline_import),

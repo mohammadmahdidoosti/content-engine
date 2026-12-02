@@ -724,3 +724,15 @@ def test_research_leads_replace_source():
     r = leads.add("قم", [{"kind": "تأمین‌کننده", "source": "divar", "ref": "shop1", "phone": "02532000000"}], replace_source="divar")
     refs = {x["ref"] for x in leads.get("قم")}
     assert refs == {"e1", "shop1"} and r["total"] == 2
+
+
+def test_groupmap_extracts_mentions():
+    from app.research import groupmap, profile
+    from app.db.session import get_session
+    with get_session() as db:
+        db.add(profile.ResearchChannel(username="bukan_news1", province="آذربایجان غربی", city="بوکان", title="اخبار بوکان",
+                                       posts=[{"t": "عضو شوید @Bukan_Bazar و t.me/bukan_kar t.me/joinchat/AbCdEfGhIjKl @mybot"}]))
+        db.commit()
+    r = groupmap.build("آذربایجان غربی", "بوکان")
+    us = {x["u"] for x in r["rows"]}
+    assert {"bukan_bazar", "bukan_kar"} <= us and "mybot" not in us and r["invites"] == 1

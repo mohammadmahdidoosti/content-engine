@@ -983,6 +983,12 @@ def api_project_delete(req, m):
     return _pj().delete(_int(m.group(1), "id"))
 
 
+def api_projects_run(req, m):
+    """یک دور سنجش پروژه‌ها به درخواست صاحب پنل (حتی وقتی کار پس‌زمینه‌ی فروشگاه متوقف است)."""
+    _bg(_pj().run_once, 240, MOCK, pool=_research_pool)
+    return 202, {"started": True}
+
+
 def api_project_budget(req, m):
     amount = _int(req.q("amount", "0"), "amount", 0, 10**12)
     fit = float(req.q("min_fit", "0.6") or 0.6)
@@ -1385,7 +1391,7 @@ ROUTES = [
     ("POST", r"/api/hunter/pause", api_hunter_pause), ("POST", r"/api/background/pause", api_background_pause), ("GET", r"/api/hunter/coverage", api_hunter_coverage),
     ("GET", r"/api/hunter/queries", api_hunter_queries),
     ("GET", r"/api/alerts", api_alerts), ("GET", r"/api/lift", api_lift), ("GET", r"/api/seo/ideas", api_seo_ideas), ("GET", r"/api/calls", api_calls), ("POST", r"/api/calls", api_call_add),
-    ("GET", r"/api/projects", api_projects), ("POST", r"/api/projects", api_project_create),
+    ("GET", r"/api/projects", api_projects), ("POST", r"/api/projects/run", api_projects_run), ("POST", r"/api/projects", api_project_create),
     ("GET", r"/api/projects/(\d+)", api_project_get), ("POST", r"/api/projects/(\d+)", api_project_update),
     ("POST", r"/api/projects/(\d+)/links", api_project_links), ("POST", r"/api/projects/(\d+)/delete", api_project_delete),
     ("GET", r"/api/projects/(\d+)/budget", api_project_budget), ("GET", r"/api/projects/(\d+)/export", api_project_export),
